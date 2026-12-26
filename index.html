@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Masuk - GasTravelIn</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+    <main class="login-container"> <!-- pembelah layar kiri dan kanan -->
+
+        <section class="left-panel"> 
+
+            <div class="overlay">
+                <div class="brand-content">
+                    <div class="brend-header">
+                        <div class="logo-box">GT</div>
+                        <h1 class="brand-name">GasTravelIn</h1>
+                    </div>
+                    <p class="brand-tagline">
+                        Jelajahi destinasi impian dengan jadwal pasti dan harga transparan
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- untuk panel kanan form buat login -->
+        <section class="right-panel">
+            <div class="form-wrapper">
+
+
+                <!-- banner info -->
+
+                <div class="info-banner">
+                    Masuk untuk melanjutkan ke GasTravelIn
+                </div>
+
+                <!-- judul form nye -->
+                <h2 class="form-title">Selamat datang kembali</h2>
+
+                <!-- form login aheeee --> 
+                <form id="loginForm">
+
+                    <!-- input email username -->
+                    <div class="input-group">
+                        <label for="email">Email / Username</label>
+                        <input
+                        type="text"
+                        id="email"
+                        name="email"
+                        placeholder="Masukkan email atau username"
+                        required
+                        />
+                    
+                    </div>
+
+
+                    <!-- input password dan tombol lihat -->
+                    <div class="input-group">
+                        <label for="password">Password</label>
+                        <!-- pembungkus tombol lihat di dalam kotak -->
+
+                        <div class="password-box">
+                            <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            placeholder="Masukkan Password"
+                            required
+                        />
+
+                        <!-- button tombol -->
+
+                        <button type="button" id="togglePassword" class="toggle-btn">
+                            Lihat
+                        </button>
+                        </div>
+                    </div>
+                    
+
+                    <!-- baris lupa password -->
+
+                    <div class="form-options">
+                        <label class="remember-me">
+                            <input type="checkbox" id="remember" name="remember" checked/>
+                            <span>Ingat saya</span>
+                        </label>
+                        <a href="#" class="forgot-link">Lupa Password</a>
+                    </div>
+
+                    <button type="submit" class="btn-submit">Masuk</button>
+
+                </form>
+            </div>
+        </section>
+
+    </main>
+
+    <script src="script.js"></script>
+
+
+</body>
+</html>
