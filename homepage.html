@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Homepage - GasTravelIn</title>
+    <link rel="stylesheet" href="homepage.css">
+</head>
+<body>
+
+    <!-- navbar atas -->
+     <header class="navbar">
+        <div class="nav-container">
+            <!-- kiri logo -->
+             <a href="beranda" class="nav-brand">
+                <div class="logo-box">GT</div>
+                <span>GasTravelIn</span>
+            </a>
+
+            <!-- tengah menu navigasi -->
+             <nav class="nav-menu">
+                <a href="#beranda" class="nav-link active">Beranda</a>
+                <a href="#katalog" class="nav-link">Katalog paket</a>
+                <a href="#" class="nav-link" data-page="Lacak Reservasi">Lacak Reservasi</a>
+                <a href ="#" class="nav-link" data-page="Admin panel">Admin Panel</a>
+
+             </nav>
+
+             <!-- profil user -->
+              <button type="button" class="user-pill" id="profileBtn">
+                <span class="avatar-circle">RP</span>
+                <span class="user-name">Rizky Pratama</span>
+              </button>
+        </div>
+     </header>
+
+
+     <!-- Hero banner-->
+      <section class="hero" id="beranda">
+        <div class="hero-overlay">
+            <div class="hero-content">
+                <h1 class="hero-title">Eksplorasi Keindahan Nusantara</h1>
+                <p class="hero-subtitle"> paket tur terakurasi dengan jadwal pasti, pemandu local terpercaya, dan harga transparan tanpa biaya tersembunyi
+
+                </p>
+            </div>
+        </div>
+      </section>
+
+      <!-- kotak pencarian -->
+
+      <section class="search-section">
+        <form class="search-card" id="searchForm">
+            <div class="search-field">
+                <label for="searchDest">Destinasi</label>
+                <input type="text" id="searchDest" placeholder="Cari Labuan Bajo, Raja Ampat, Bali..."/>
+            </div>
+
+            <div class="search-field">
+                <label for="searchMonth">Bulan Keberangkatan</label>
+                <select id="searchMonth">
+                    <option value="semua">Semua bulan</option>
+                    <option value="januari">Januari</option>
+                    <option value="februari">Februari</option>
+                    <option value="maret">Maret</option>
+                    <option value="april">April</option>
+                    <option value="mei">Mei</option>
+                    <option value="juni">Juni</option>
+                    <option value="juli">Juli</option>
+                    <option value="agustus">Agustus</option>
+                    <option value="september">September</option>
+                    <option value="oktober">Oktober</option>
+                    <option value="november">November</option>
+                    <option value="desember">Desember</option>
+                </select>
+            </div>
+
+            <div class="search-field">
+                <label for="searchDuration">Durasi </label>
+                <select id="searchDuration">
+                    <option value="semua">Semua Durasi</option>
+                    <option value="2H1M">2H1M</option>
+                    <option value="3H2M">3H2M</option>
+                    <option value="4H3M">4H3M</option>
+                </select>
+            </div>
+
+            <button type="submit" class="btn-search">Cari Paket</button>
+
+            
+        </form>
+      </section>
+
+      <!-- destinasi populer -->
+       <main class="container" id="katalog"> 
+        <div class="section-header">
+            <h2 class="section-title">Destinasi Populer</h2>
+            <button type="button" class="link-all" id="seeALLBtn">
+                Lihat semua paket ->
+            </button>
+        </div>
+
+        <div class="cards-grid" id="packageGrid">
+            <!-- Kartu 1 labuan Bajo -->
+             <article class="tour-card"
+             data-dest="labuan bajo ntt"
+             data-duration="3H2M"
+             data-month="januari"
+             data-title="Open Trip Labuan Bajo 3H2M"
+             data-location="Labuan Bajo, NTT"
+             data-price="Rp 2.450.000"
+             data-seats="sisa 3 kursi"
+             data-desc="Sailing kapal phinisi mengunjungi Pulau Padar, Pulau Komodo, Pink Beach, dan Taka Makassar.">
+
+             <div class="card-image">
+                <img src="labuan_bajo.jpg" alt="Open Trip Labuan Bajo 3H2M">
+                <span class="seat-badge seat-warn">sisa 3 kursi</span>
+             </div>
+             <div class="card-body">
+                <p class="card-meta">Labuan Bajo, NTT</p>
+                <h3 class="card-title">Open Trip Labuan Bajo 3H2M</h3>
+                <div class="card-footer">
+                    <div>
+                        <span class="price-label">Mulai dari</span>
+                        <p class="price-value">Rp 2.450.000</p>
+                    </div>
+                    <button type="button" class="btn-detail">Detail paket -> </button>
+                </div>
+
+
+             </div>
+            
+            </article>
+
+            <!--Raja Ampat-->
+            <article class="tour-card"
+            data-dest="raja ampat papua barat"
+            data-duration="4H3M"
+            data-month="februari"
+            data-title="Open Trip Raja Ampat 4H3M"
+            data-location="Raja Ampat, Papua Barat"
+            data-price="Rp 5.750.000"
+            data-seats="sisa 5 kursi"
+            data-desc="Menjelajahi Piaynemo, Telaga Bintang, Wayag, dan snorkeling di spot terumbu karang terbaik dunia">
+
+            <div class="card-image">
+                <img src="raja_ampat.jpg" alt="Open Trip Raja Ampat 4H3M">
+                <span class="seat-badge seat-warn">sisa 5 kursi</span>
+             </div>
+             <div class="card-body">
+                <p class="card-meta">Raja Ampat, Papua Barat</p>
+                <h3 class="card-title">Ekspedisi Trip Raja Ampat 4H3M</h3>
+                <div class="card-footer">
+                    <div>
+                        <span class="price-label">Mulai dari</span>
+                        <p class="price-value">Rp 5.750.000</p>
+                    </div>
+                    <button type="button" class="btn-detail">Detail paket -> </button>
+                </div>
+        
+        </article>
+
+        <!-- Nusa Penida--> 
+         <article class="tour-card"
+         data-dest="nusa penida bali"
+         data-duration="2H1M"
+         data-month="maret"
+         data-title="Open Trip Nusa Penida 2H1M"
+         data-location="Nusa Penida, Bali"
+         data-price="Rp 1.250.000"
+         data-seats="sisa 2 kursi"
+         data-desc="Paket lengkap Kelingking Beach, Angel's Billabong, Broken Beach, dan Crystal Bay termasuk fast boat PP">
+         <div class="card-image">
+            <img src="nusa_penida.jpg" alt="Open Trip Nusa Penida 2H1M">
+            <span class="seat-badge seat-warn">sisa 2 kursi</span>
+         </div>
+         <div class="card-body">
+            <p class="card-meta">Nusa Penida, Bali</p>
+            <h3 class="card-title">Open Trip Nusa Penida 2H1M</h3>
+            <div class="card-footer">
+                <div>
+                    <span class="price-label">Mulai dari</span>
+                    <p class="price-value">Rp 1.250.000</p>
+                </div>
+                <button type="button" class="btn-detail">Detail paket -> </button>
+            </div>
+         </div>
+        </article>
+         
+        </div>
+        <p id="emptyMsg" class="empty-msg" hidden> Paket yang kamu cari belum ditemukan. Coba ubah kata kunci atau klik "Lihat Semua Paket -> </p>
+
+
+        <!-- cara pesan-->
+         <section class="steps-section">
+            <h2 class="section-title">Cara Pesan </h2>
+            <div class="steps-grid">
+                <div class="step-card">
+                    <div class="step-num">1</div>
+                    <h3 class="step-title">Pilih Paket & Jadwal</h3>
+                    <p class="step-desc">Telusuri katalog paket tur kami, pilih destinasi favoritmu, dan tentukan jadwal keberangkatan yang sesuai.</p>
+                </div>
+                <div class="step-card">
+                    <div class="step-num">2</div>
+                    <h3 class="step-title">Isi data Peserta </h3>
+                    <p class="step-desc"> Masukkan data diri hingga maksimal 10 peserta per pemesanan.</p>
+                </div>
+
+                <div class="step-card">
+                    <div class="step-num">3</div>
+                    <h3 class="step-title">Bayar & terima E-Tiket </h3>
+                    <p class="step-desc"> Pilih Lunas atau cicilan dengan status Reservasi real-time </p>
+
+                </div>
+            </div>
+         </section>
+
+
+       </main>
+
+       <!--footer -->
+       <footer class="footer">
+        <div class ="footer-container">
+            <div class="footer-grid">
+                <div>
+                    <h4 class="footer-brand">GasTravelIn</h4>
+                    <p class="footer-text">© 2023 GasTravelIn. All rights reserved.</p>
+                </div>
+            </div>
+            <div>
+                <h4 class="footer-heading">Destinasi populer</h4>
+                <ul class="footer-links">
+                    <li><a href="#katalog" class="footer-filter" data-keyword="labuan bajo">Labuan Bajo </a></li>
+                    <li><a href="#katalog" class="footer-filter" data-keyword="raja ampat">Raja Ampat</a></li>
+                    <li><a href="#katalog" class="footer-filter" data-keyword="nusa penida">Nusa Penida</a></li>
+                </ul>
+            </div>
+
+            <div>
+                <h4 class="footer-heading">layanan</h4>
+                <ul class="footerl-links">
+                    <li><a href="#katalog">Katalog paket</a></li>
+                    <li><a href="#" data-page="Lacak Reservasi">Lacak Reservasi</a></li>
+                    <li><a href="#" data-page="Kebijakan Pembatalan">Kebijakan Pembatalan</a></li>
+                </ul>
+            </div>
+
+            <div>
+                <h4 class="footer-heading">Kontak</h4>
+                <ul class="footer-links">
+                    <li>Halo@gastravelin.id</li>
+                    <li>+62 812-3456-7890</li>
+                </ul>
+            </div>
+
+
+        </div>
+
+        <div class="footer-bottom">
+            <span>2026 GasTravelIn. seluruh hak cipta dilindungi.</span>
+        </div>
+       </footer>
+       <div class="modal-backdrop" id="detailModal" hidden>
+    <div class="modal-box">
+      <button type="button" class="modal-close" id="closeModalBtn">×</button>
+      <span class="seat-badge seat-ok" id="modalSeats">Sisa kursi</span>
+      <p class="card-meta" id="modalLocation" style="margin-top: 10px;"></p>
+      <h3 class="modal-title" id="modalTitle"></h3>
+      <p class="modal-desc" id="modalDesc"></p>
+      <div class="modal-actions">
+        <div>
+          <span class="price-label">Mulai dari</span>
+          <p class="price-value" id="modalPrice"></p>
+        </div>
+        <button type="button" class="btn-search" id="bookNowBtn">Pesan Sekarang</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="homepage.js"></script>
+
+
+
+    
+</body>
+</html>
