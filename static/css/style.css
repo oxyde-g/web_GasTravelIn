@@ -31,7 +31,7 @@ body {
 
 .left-panel {
     flex: 1;
-    background-image: url('raja_ampat.jpg');
+    background-image: url('../img/raja_ampat.jpg');
     background-size: cover;    /*foto memenuhi area*/
     background-position: center; /*fokus foto tetap di tengah*/
     position: relative;  
@@ -252,7 +252,7 @@ body {
 }
 /*untuk halaman register*/
 .left-panel.register-bg {
-    background-image: url(bromo.jpg);
+    background-image: url(../img/bromo.jpg);
 }
 
 .input-row{
@@ -290,7 +290,7 @@ body {
 .auth-switch a {
   color: #0d7367;
   font-weight: 600;
-  text-decoration: 600;
+  text-decoration: none;
 }
 
 .auth-switch a:hover {

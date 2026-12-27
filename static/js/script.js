@@ -1,31 +1,46 @@
-// mengambil elemen berdasarkan atribut pada html
 const passwordInput = document.getElementById('password');
 const toggleBtn = document.getElementById('togglePassword');
 const loginForm = document.getElementById('loginForm');
 
-
-
-// mengaktifkan interaksi pada tombol lihat atau tutup password
+// tombol lihat dan tutup password
 toggleBtn.addEventListener('click', () => {
-    const isPassword = passwordInput.type === 'password';
-
-    // ini untuk mengembalikan dari menyembunyikan password menjadi teks biasa
-    passwordInput.type = isPassword ? 'text' : 'password';
-
-    // untuk label tombol agar sesuai kondisi 
-    toggleBtn.textContent = isPassword ? 'Tutup' : 'Lihat';
+  const isPassword = passwordInput.type === 'password';
+  passwordInput.type = isPassword ? 'text' : 'password';
+  toggleBtn.textContent = isPassword ? 'Tutup' : 'Lihat';
 });
 
-// saat tombol masuk di klik 
-loginForm.addEventListener('submit',(event) => {
-    event.preventDefault(); // mencegah browser me reload secara otomatis
-    const email = document.getElementById('email').ariaValue.trim();
-    const remember = document.getElementById('remember').Checked;
-    
-    // untuk console log atau tekan f12 di browser
-    console.log('Data dikirim:',{email, remember});
+// saat tombol masuk diklik
+loginForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
 
-    // notifikasi semenetara sebelum di sambungin backend
-    alert('simulasi login berhasil untuk: ${email}');
+  const email = document.getElementById('email').value.trim().toLowerCase();
+  const password = passwordInput.value;
+  const remember = document.getElementById('remember').checked;
 
+  if (!email || !password) {
+    alert('Email/username dan password wajib diisi.');
+    return;
+  }
+
+  try {
+    const response = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email,
+        password,
+        remember,
+      }),
+    });
+
+    const data = await response.json();
+
+    if (response.ok) {
+      window.location.href = data.redirect_url; // Masuk /dashboard atau /admin/dashboard
+    } else {
+      alert(data.message || 'Email/username atau password salah.');
+    }
+  } catch (err) {
+    alert('Tidak dapat terhubung ke server Python.');
+  }
 });
