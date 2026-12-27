@@ -1,708 +1,444 @@
-# Frontend — Halaman Detail Paket Wisata & Roadmap Proyek (GasTravelIn / NusaTrip)
+# Frontend 04 — Detail Paket Wisata (GasTravelIn)
 
-> ⚠️ **Versi lama.** Kontrak final & langkah belajar manual ada di [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md).
+**Layar Stitch:** Detail Paket — Open Trip Labuan Bajo 3H2M (`screens/package-detail/PackageDetail.html`)  
+**Route:** `GET /paket/<package_id>` (wajib login)  
+**File:** `templates/detail_paket.html`, `static/css/detail_paket.css`, `static/js/detail_paket.js`  
+**Pasangan Backend:** [`../backend/04_detail_paket.md`](../backend/04_detail_paket.md)  
+**Kontrak lengkap:** [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md) bagian 5  
+**Ringkasan desain:** [`../DESIGN_STITCH.md`](../DESIGN_STITCH.md) bagian 4
 
-**Bagian:** Frontend | **Fase:** 2 (Detail Paket Wisata) | **Target:** 27 Desember 2026 | **Tenggat Akhir Proyek:** 31 Desember 2026  
-**Pasangan Backend:** [`../backend/04_detail_paket.md`](../backend/04_detail_paket.md) | **Panduan Utama:** [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md)
+> Dokumen ini sudah disesuaikan dengan desain Stitch. Bedanya dengan file Stitch: brand **NusaTrip → GasTravelIn**, navigasi kanan memakai **akun user seperti homepage** (bukan tulisan Admin Panel), harga/jadwal diambil dari MongoDB lewat Jinja, dan tombol **Pesan Sekarang** diarahkan ke route Flask `/booking/...` (bukan `localStorage`).
 
-Panduan lengkap halaman **Detail Paket Wisata** (`templates/detail_paket.html`, `static/css/detail_paket.css`, `static/js/detail_paket.js`) beserta **peta fase pengerjaan dan tenggat akhir 31 Desember 2026** agar tim frontend dan backend punya arah yang sama.
+## Yang dipelajari
+- Menampilkan data paket + jadwal dari variabel Jinja `pkg`.
+- Layout galeri asimetris dan grid 2 kolom dengan sidebar sticky.
+- Menangani pilihan jadwal dengan radio + class `.selected`.
+- Mengarahkan user ke halaman Data Peserta dengan query `schedule_id`.
+- Menjaga tampilan tetap konsisten dengan header homepage dan tetap responsif di HP.
 
-## 0. Peta Fase Proyek & Tenggat (Wajib Dibaca Tim)
+## 1. Perbedaan Desain Stitch vs Aplikasi
 
-Proyek ini **satu kesatuan aplikasi utuh** (1 folder `gastravelin-app/`, 1 file `app.py`, 1 database MongoDB `gastravelin_db`). Pengerjaan dipecah menjadi **4 fase** supaya mudah dikerjakan paralel tanpa mengulang dari nol:
+| Bagian | Di Stitch | Di aplikasi GasTravelIn |
+| :--- | :--- | :--- |
+| Brand | `N` / NusaTrip | `GT` / **GasTravelIn** |
+| Navigasi kanan | Link **Admin Panel** | **Akun user** (`.user-pill` + tombol **Keluar**) seperti homepage |
+| Menu `Lacak Reservasi` | Ada | Dihilangkan (fitur ditunda sesuai panduan) |
+| Foto galeri | `labuan_bajo_coastline.jpg`, dll. | Hanya file di `static/img/`: `labuan_bajo.jpg`, `raja_ampat.jpg`, `nusa_penida.jpg`, `bromo.jpg` |
+| Harga & jadwal | Hardcode | Dari `pkg.price`, `pkg.schedules` (MongoDB) |
+| Tombol Pesan Sekarang | Simpan ke `localStorage` | `window.location.href = '/booking/<packageId>?schedule_id=...'` |
 
-| Fase | Fitur & Halaman | Status Saat Ini | Target Selesai | 
-| ----- | ----- | ----- | ----- | 
-| **Fase 1** | Auth: Login (`index.html` / `login.html`), Register (`register.html`) | Hampir selesai — perlu fix bug `script.js` & CSS | **27 Des 2026** | 
-| **Fase 2** | **Homepage (`homepage.html`) & Detail Paket (`detail_paket.html`)** | **Sedang dikerjakan (dokumen ini)** | **27 Des 2026** | 
-| **Fase 3** | Form Pemesanan (`booking.html`) + Lacak Reservasi | Berikutnya (route `/booking/<id>` masih placeholder) | **28 Des 2026** | 
-| **Fase 4** | Admin Panel (`admin.html`): CRUD paket & status booking | Belum dibuat | **29 Des 2026** | 
-| **Final** | Integrasi penuh, rapihin foto, uji role `admin` vs `user`, uji HP | Buffer & demo akhir | **30–31 Des 2026 (Tenggat)** | 
+> Link Admin Panel **tidak ditampilkan** ke user biasa. Kalau nanti ingin tetap ada untuk admin, bungkus dengan `{% if session.get('role') == 'admin' %}` — jangan tampilkan tanpa syarat.
 
-> **Aturan Penting Saat Integrasi:** Jangan uji `fetch('/api/login')` atau `fetch('/api/register')` lewat **VS Code Live Server (`127.0.0.1:5500`)** karena Live Server hanya melayani file statis. Selalu buka aplikasi lewat server Flask: **`http://127.0.0.1:5000`**.
+## 2. Data dari Server (Jinja)
 
-### Checklist Fix File Frontend Lama (Hasil Audit)
+Route backend mengirim `pkg` (hasil `serialize_package_detail`) dan `nama_user`:
 
-Sebelum menggabungkan ke backend Flask, bereskan item berikut di file asli agar tidak crash:
-
-* \[ \] **`script.js`**: ganti `.ariaValue.trim()` → `.value.trim()`, `.Checked` → `.checked`, dan ubah simulasi `alert(...)` menjadi `fetch('/api/login', { method: 'POST', ... })`.
-
-* \[ \] **`index.html`**: sepakati dengan backend apakah file tetap bernama `index.html` atau di-rename menjadi `login.html`; perbaiki typo `brend-header` → `brand-header`.
-
-* \[ \] **`register.html`**: perbaiki typo `inpu-row` → `input-row`, hapus kata nyasar `submit"` pada `<button>`, samakan judul `GasTravelIn`.
-
-* \[ \] **`style.css`**: ubah `url('raja_ampat.jpg')` → `url('../img/raja_ampat.jpg')`, `url(bromo.jpg)` → `url('../img/bromo.jpg')`, dan `text-decoration: 600` → `text-decoration: none`.
-
-* \[ \] **`homepage.html` & `homepage.js`**: samakan `id="seeALLBtn"` → `id="seeAllBtn"`, ubah `href="beranda"` → `href="#beranda"`, tambah penutup `</div>` di kartu Raja Ampat, dan arahkan tombol **Detail paket ->** ke `/paket/{{ p.id }}`.
-
-* \[ \] **`homepage.css`**: ganti `@import` font `Roboto` menjadi `Plus Jakarta Sans`.
-
-## 1. Letak File (Struktur Folder Tetap)
-
-```
-gastravelin-app/
-├── templates/
-│   ├── index.html            # (atau login.html) Halaman Login
-│   ├── register.html         # Halaman Registrasi
-│   ├── homepage.html         # Kartu "Detail paket ->" diarahkan ke /paket/<id>
-│   └── detail_paket.html     # [BARU] Halaman detail paket wisata
-├── static/
-│   ├── css/
-│   │   ├── style.css         # Dipakai Login & Register
-│   │   ├── homepage.css      # Tetap (tidak diubah kecuali @import font)
-│   │   └── detail_paket.css  # [BARU] Styling khusus halaman detail paket
-│   ├── js/
-│   │   ├── script.js         # Logic Login (fetch /api/login)
-│   │   ├── register.js       # Logic Register (sudah siap fetch /api/register)
-│   │   ├── homepage.js       # Filter & tombol lihat semua paket
-│   │   └── detail_paket.js   # [BARU] Interaksi pilih jadwal & tombol Pesan Sekarang
-│   └── img/
-│       ├── labuan_bajo.jpg   # Foto utama (besar kiri)
-│       ├── pink_beach.jpg    # Foto kanan atas (opsional, bisa pakai foto lain sementara)
-│       └── phinisi_deck.jpg  # Foto kanan bawah (opsional, bisa pakai foto lain sementara)
-
+```text
+pkg = {
+  id, title, location, duration, duration_label, price, seats,
+  image, gallery: [img1, img2, img3],
+  description,
+  highlights: ["...", "..."],
+  itinerary: [{ day: 1, title: "...", desc: "..." }, ...],
+  schedules: [{ id, label, seats_left }, ...],
+  is_popular
+}
 ```
 
-> **Catatan Nama Brand:** Di file implementasi dipakai **GasTravelIn** (`GT`), sedangkan di desain Figma tertulis **NusaTrip** (`N`). Keduanya mengacu pada proyek yang sama.
+Kalau backend mengirim nama variabel user dengan nama lain (misalnya `nama`), samakan saat memanggil `render_template` atau pakai fallback `{{ nama_user or nama or 'Traveler' }}`.
 
-## 2. Bedah Komponen Tampilan (Sesuai Desain)
+## 3. Struktur Tampilan (sesuai Stitch)
 
-1. **Navbar Atas (`sticky`)**: Logo kiri (`GT` + GasTravelIn), menu tengah (`Beranda`, `Katalog Paket` aktif dengan garis bawah hijau `#0D7367`, `Lacak Reservasi`), dan sisi kanan (`Admin Panel`).
+1. **Navbar sticky** — logo kiri (`GT` + GasTravelIn), menu tengah (`Beranda`, `Katalog Paket` aktif), kanan **akun user** (`.user-pill` berisi avatar inisial + nama) dan link **Keluar** ke `/logout`.
+2. **Breadcrumb** — `Beranda / Katalog Paket / {{ pkg.title }}`.
+3. **Galeri asimetris** — kolom kiri `2fr` berisi 1 foto besar (tinggi 380px); kolom kanan `1fr` berisi 2 foto kecil bertumpuk (masing-masing 184px), radius 8px, border `#e2e8f0`.
+4. **Grid konten `1.8fr 1fr`**:
+   - **Kiri**:
+     - Badge lokasi (mint) + badge durasi (outline).
+     - Judul `h1` 28px + deskripsi (`pkg.description`).
+     - **Highlight Perjalanan** — grid 2×2 kartu dengan tanda `✓`.
+     - **Itinerary** — kartu per hari: header tebal (`Hari 1: ...`) dan body deskripsi dengan border atas.
+   - **Kanan**:
+     - Kartu **booking** `position: sticky; top: 84px`.
+     - Label `Mulai dari`, harga besar 24px `Rp ... / orang`, garis pemisah.
+     - Judul **Pilih Jadwal Keberangkatan** + radio card per jadwal dari `pkg.schedules`.
+     - Jadwal penuh (`seats_left <= 0`) → radio `disabled` + teks `Kursi penuh`; jadwal tersedia → `Sisa N kursi`.
+     - Tombol **Pesan Sekarang** lebar penuh warna primary.
+     - Elemen feedback error (tersembunyi) kalau belum pilih jadwal.
+5. **Footer gelap** — `© 2026 GasTravelIn` dan `Paket Wisata Nusantara`.
 
-2. **Breadcrumb**: `Beranda / Katalog Paket / Open Trip Labuan Bajo 3H2M`.
+### Design token Stitch
 
-3. **Galeri Foto Asimetris (2 Kolom)**:
+| Fungsi | Nilai |
+| :--- | :--- |
+| Background halaman | `#f8faf9` |
+| Surface / card | `#ffffff` |
+| Primary / tombol | `#0f766e` (hover `#0d5f59`) |
+| Mint badge / highlight | `#ccfbf1`, teks `#115e59` |
+| Teks utama | `#0f172a` |
+| Teks muted | `#64748b` |
+| Border | `#e2e8f0` |
+| Danger | `#dc2626` |
+| Radius | `8px` (card), `6px` (input/tombol) |
+| Font | `Plus Jakarta Sans` |
 
-   * Kolom kiri (`2fr`): 1 foto besar tinggi penuh.
+## 4. Contoh HTML (`templates/detail_paket.html`)
 
-   * Kolom kanan (`1fr`): 2 foto kecil ditumpuk atas-bawah.
-
-4. **Area Konten Utama (Grid `1.75fr 1fr`)**:
-
-   * **Kolom Kiri**: Badge lokasi (`#CCF9EC` / `#0D7367`) & badge durasi, judul `h1`, deskripsi singkat, **Highlight Perjalanan** (grid 2×2 kartu centang `✓`), dan **Itinerary** (daftar kartu Hari 1, Hari 2, Hari 3).
-
-   * **Kolom Kanan (`position: sticky`)**: Kartu harga `Mulai dari Rp 2.450.000 /orang`, pilihan jadwal keberangkatan (kartu radio warna mint `#E6F7F5` + border `#0D7367` saat aktif), dan tombol **Pesan Sekarang**.
-
-## 3. Kode HTML (`templates/detail_paket.html`)
-
-```
+```html
 <!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ pkg.title }} - GasTravelIn</title>
+  <title>{{ pkg.title }} — GasTravelIn</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/detail_paket.css') }}">
 </head>
 <body>
 
-  <!-- Navbar Atas -->
   <header class="navbar">
-    <div class="nav-container">
-      <a href="/dashboard" class="nav-brand">
-        <div class="logo-box">GT</div>
+    <div class="container nav-inner">
+      <a href="/dashboard" class="brand">
+        <span class="brand-icon">GT</span>
         <span>GasTravelIn</span>
       </a>
 
-      <nav class="nav-menu">
-        <a href="/dashboard" class="nav-link">Beranda</a>
-        <a href="/dashboard#katalog" class="nav-link active">Katalog Paket</a>
-        <a href="#" class="nav-link">Lacak Reservasi</a>
+      <nav class="nav-links" aria-label="Navigasi utama">
+        <a href="/dashboard">Beranda</a>
+        <a href="/dashboard#katalog" class="active">Katalog Paket</a>
       </nav>
 
-      <a href="/admin/dashboard" class="nav-admin-link">Admin Panel</a>
+      <!-- Akun user seperti homepage, BUKAN tulisan Admin Panel -->
+      <div class="nav-actions">
+        <span class="user-pill">
+          <span class="avatar-circle">{{ ((nama_user or nama or 'Traveler')[:2])|upper }}</span>
+          <span>{{ nama_user or nama or 'Traveler' }}</span>
+        </span>
+        <a href="/logout" class="link-logout">Keluar</a>
+      </div>
     </div>
   </header>
 
-  <main class="detail-container">
-    <!-- Breadcrumb -->
+  <main class="container main">
     <nav class="breadcrumb" aria-label="Breadcrumb">
-      <a href="/dashboard">Beranda</a>
-      <span>/</span>
-      <a href="/dashboard#katalog">Katalog Paket</a>
-      <span>/</span>
-      <span class="crumb-current">{{ pkg.title }}</span>
+      <a href="/dashboard">Beranda</a> /
+      <a href="/dashboard#katalog">Katalog Paket</a> /
+      <strong>{{ pkg.title }}</strong>
     </nav>
 
-    <!-- Galeri Foto Asimetris -->
-    <section class="gallery-grid">
-      <div class="gallery-main">
-        <img src="{{ url_for('static', filename='img/' ~ pkg.gallery[0]) }}" alt="{{ pkg.title }}">
-      </div>
+    <section class="gallery">
+      <img class="gallery-main"
+        src="{{ url_for('static', filename='img/' ~ (pkg.gallery[0] if pkg.gallery else pkg.image)) }}"
+        alt="{{ pkg.title }}">
       <div class="gallery-side">
-        <img src="{{ url_for('static', filename='img/' ~ pkg.gallery[1]) }}" alt="Destinasi 2">
-        <img src="{{ url_for('static', filename='img/' ~ pkg.gallery[2]) }}" alt="Destinasi 3">
+        <img src="{{ url_for('static', filename='img/' ~ (pkg.gallery[1] if pkg.gallery and pkg.gallery|length > 1 else pkg.image)) }}" alt="Destinasi {{ pkg.title }}">
+        <img src="{{ url_for('static', filename='img/' ~ (pkg.gallery[2] if pkg.gallery and pkg.gallery|length > 2 else pkg.image)) }}" alt="Destinasi {{ pkg.title }}">
       </div>
     </section>
 
-    <!-- Konten 2 Kolom: Detail Kiri + Kartu Pesan Sticky Kanan -->
-    <section class="content-grid">
-      <!-- Kolom Kiri -->
-      <div class="detail-left">
-        <div class="badges-row">
-          <span class="badge-location">{{ pkg.location }}</span>
-          <span class="badge-duration">{{ pkg.duration_label }}</span>
-        </div>
+    <div class="layout">
+      <div class="stack">
+        <header class="detail-head">
+          <div class="tags">
+            <span class="tag">{{ pkg.location }}</span>
+            <span class="tag tag-outline">{{ pkg.duration_label or pkg.duration }}</span>
+          </div>
+          <h1>{{ pkg.title }}</h1>
+          <p class="detail-desc">{{ pkg.description }}</p>
+        </header>
 
-        <h1 class="detail-title">{{ pkg.title }}</h1>
-        <p class="detail-desc">{{ pkg.description }}</p>
-
-        <!-- Highlight Perjalanan -->
-        <div class="detail-block">
-          <h2 class="block-title">Highlight Perjalanan</h2>
+        <section>
+          <h2>Highlight Perjalanan</h2>
           <div class="highlight-grid">
-            {% for item in pkg.highlights %}
-            <div class="highlight-card">
-              <span class="check-icon">✓</span>
-              <span>{{ item }}</span>
-            </div>
-            {% endfor %}
+            {% if pkg.highlights %}
+              {% for item in pkg.highlights %}
+                <div class="highlight-item">✓ {{ item }}</div>
+              {% endfor %}
+            {% else %}
+              <div class="highlight-item">✓ Itinerary terkurasi selama perjalanan</div>
+              <div class="highlight-item">✓ Pemandu lokal berpengalaman</div>
+              <div class="highlight-item">✓ Harga transparan tanpa biaya tersembunyi</div>
+              <div class="highlight-item">✓ Jadwal keberangkatan pasti</div>
+            {% endif %}
           </div>
-        </div>
+        </section>
 
-        <!-- Itinerary -->
-        <div class="detail-block">
-          <h2 class="block-title">Itinerary</h2>
-          <div class="itinerary-list">
+        <section>
+          <h2>Itinerary</h2>
+          {% if pkg.itinerary %}
             {% for day in pkg.itinerary %}
-            <div class="itinerary-card">
-              <h3 class="itinerary-title">Hari {{ day.day }}: {{ day.title }}</h3>
-              <p class="itinerary-desc">{{ day.desc }}</p>
-            </div>
+              <div class="acc-item">
+                <div class="acc-head">Hari {{ day.day }}: {{ day.title }}</div>
+                <div class="acc-body">{{ day.desc }}</div>
+              </div>
             {% endfor %}
-          </div>
-        </div>
+          {% else %}
+            <div class="acc-item">
+              <div class="acc-head">Itinerary menyesuaikan jadwal keberangkatan</div>
+              <div class="acc-body">Detail perjalanan akan diinformasikan oleh pemandu sebelum keberangkatan.</div>
+            </div>
+          {% endif %}
+        </section>
       </div>
 
-      <!-- Kolom Kanan (Sticky Booking Card) -->
-      <aside class="booking-sidebar">
-        <div class="booking-card" id="bookingCard" data-package-id="{{ pkg.id }}">
-          <span class="price-label">Mulai dari</span>
-          <p class="price-big">
-            Rp {{ "{:,.0f}".format(pkg.price).replace(",", ".") }}
-            <span class="price-unit">/orang</span>
-          </p>
-
-          <p class="schedule-heading">Pilih Jadwal Keberangkatan</p>
-          <div class="schedule-list" id="scheduleList">
-            {% for sch in pkg.schedules %}
-            <label class="schedule-option {% if loop.first %}selected{% endif %}">
-              <input
-                type="radio"
-                name="schedule"
-                value="{{ sch.id }}"
-                data-seats="{{ sch.seats_left }}"
-                {% if loop.first %}checked{% endif %}
-                {% if sch.seats_left <= 0 %}disabled{% endif %}
-              >
-              <div class="schedule-info">
-                <span class="schedule-date">{{ sch.label }}</span>
-                <span class="schedule-seats">
-                  {% if sch.seats_left > 0 %}
-                    Sisa {{ sch.seats_left }} kursi
-                  {% else %}
-                    Kursi penuh
-                  {% endif %}
-                </span>
-              </div>
-            </label>
-            {% endfor %}
-          </div>
-
-          <button type="button" class="btn-book" id="bookBtn">Pesan Sekarang</button>
-          <p class="booking-feedback" id="bookingFeedback" hidden></p>
+      <aside class="card booking-card" id="bookingCard" data-package-id="{{ pkg.id }}">
+        <div class="price-block">
+          <div class="price-label">Mulai dari</div>
+          <span class="price-big tabular">Rp {{ "{:,.0f}".format(pkg.price)|replace(',', '.') }}</span>
+          <span class="price-unit">/ orang</span>
         </div>
+
+        <div>
+          <div class="schedule-title">Pilih Jadwal Keberangkatan</div>
+          <div id="scheduleList">
+            {% if pkg.schedules %}
+              {% for sch in pkg.schedules %}
+                <label class="schedule-option{% if loop.first and sch.seats_left > 0 %} selected{% endif %}">
+                  <input
+                    type="radio"
+                    name="schedule"
+                    value="{{ sch.id }}"
+                    data-seats="{{ sch.seats_left }}"
+                    {% if loop.first and sch.seats_left > 0 %}checked{% endif %}
+                    {% if sch.seats_left <= 0 %}disabled{% endif %}
+                  >
+                  <div>
+                    <strong class="tabular">{{ sch.label }}</strong>
+                    <div class="schedule-seats">
+                      {% if sch.seats_left > 0 %}Sisa {{ sch.seats_left }} kursi{% else %}Kursi penuh{% endif %}
+                    </div>
+                  </div>
+                </label>
+              {% endfor %}
+            {% else %}
+              <p class="schedule-seats">Belum ada jadwal keberangkatan tersedia.</p>
+            {% endif %}
+          </div>
+        </div>
+
+        <button type="button" id="bookBtn" class="btn-primary">Pesan Sekarang</button>
+        <p id="bookingFeedback" class="feedback" hidden></p>
       </aside>
-    </section>
+    </div>
   </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>© 2026 GasTravelIn</span>
+      <span>Paket Wisata Nusantara</span>
+    </div>
+  </footer>
 
   <script src="{{ url_for('static', filename='js/detail_paket.js') }}"></script>
 </body>
 </html>
-
 ```
 
-## 4. Kode CSS (`static/css/detail_paket.css`)
+## 5. CSS Penting (`static/css/detail_paket.css`)
 
-```
+Gunakan token Stitch. Bagian inti yang wajib ada:
+
+```css
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+:root {
+  --bg: #f8faf9;
+  --surface: #ffffff;
+  --primary: #0f766e;
+  --primary-hover: #0d5f59;
+  --primary-soft: #ccfbf1;
+  --primary-soft-text: #115e59;
+  --text: #0f172a;
+  --text-muted: #64748b;
+  --border: #e2e8f0;
+  --radius: 8px;
+  --radius-sm: 6px;
 }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
 
 body {
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  background-color: #f8fafc;
-  color: #111827;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
   line-height: 1.5;
-}
-
-.navbar {
-  background-color: #ffffff;
-  border-bottom: 1px solid #e5e7eb;
-  position: sticky;
-  top: 0;
-  z-index: 40;
-}
-
-.nav-container {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 0 24px;
-  height: 68px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.nav-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-decoration: none;
-  color: #111827;
-  font-weight: 700;
-  font-size: 18px;
-}
-
-.logo-box {
-  width: 34px;
-  height: 34px;
-  background-color: #ccf9ec;
-  color: #0d7367;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-size: 14px;
-}
-
-.nav-menu {
-  display: flex;
-  align-items: center;
-  gap: 28px;
-  height: 100%;
-}
-
-.nav-link {
-  text-decoration: none;
-  color: #4b5563;
-  font-weight: 500;
-  font-size: 14px;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  border-bottom: 2px solid transparent;
-  transition: color 0.2s ease, border-color 0.2s ease;
-}
-
-.nav-link:hover,
-.nav-link.active {
-  color: #0d7367;
-  font-weight: 600;
-  border-bottom-color: #0d7367;
-}
-
-.nav-admin-link {
-  text-decoration: none;
-  color: #0d7367;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.nav-admin-link:hover {
-  text-decoration: underline;
-}
-
-.detail-container {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 20px 24px 64px;
-}
-
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: #6b7280;
-  margin-bottom: 18px;
-  flex-wrap: wrap;
-}
-
-.breadcrumb a {
-  text-decoration: none;
-  color: #6b7280;
-}
-
-.breadcrumb a:hover {
-  color: #0d7367;
-}
-
-.crumb-current {
-  color: #111827;
-  font-weight: 700;
-}
-
-.gallery-grid {
-  display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: 12px;
-  margin-bottom: 28px;
-  height: 360px;
-}
-
-.gallery-main {
-  border-radius: 12px;
-  overflow: hidden;
-  background-color: #e5e7eb;
-}
-
-.gallery-main img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.gallery-side {
-  display: grid;
-  grid-template-rows: 1fr 1fr;
-  gap: 12px;
-  min-height: 0;
-}
-
-.gallery-side img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 12px;
-  display: block;
-  background-color: #e5e7eb;
-}
-
-.content-grid {
-  display: grid;
-  grid-template-columns: 1.75fr 1fr;
-  gap: 28px;
-  align-items: start;
-}
-
-.badges-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-  flex-wrap: wrap;
-}
-
-.badge-location {
-  background-color: #ccf9ec;
-  color: #0d7367;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 4px 10px;
-  border-radius: 9999px;
-}
-
-.badge-duration {
-  background-color: #f1f5f9;
-  color: #475569;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 9999px;
-}
-
-.detail-title {
-  font-size: 28px;
-  font-weight: 700;
-  color: #111827;
-  letter-spacing: -0.4px;
-  margin-bottom: 10px;
-}
-
-.detail-desc {
-  font-size: 14px;
-  color: #6b7280;
-  line-height: 1.6;
-  margin-bottom: 28px;
-}
-
-.detail-block {
-  margin-bottom: 28px;
-}
-
-.block-title {
-  font-size: 17px;
-  font-weight: 700;
-  color: #111827;
-  margin-bottom: 14px;
-}
-
-.highlight-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 12px;
-}
-
-.highlight-card {
-  background-color: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 12px 14px;
-  font-size: 13px;
-  color: #374151;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.check-icon {
-  color: #0d7367;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-
-.itinerary-list {
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
-  gap: 12px;
 }
 
-.itinerary-card {
-  background-color: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  overflow: hidden;
-}
+.tabular { font-variant-numeric: tabular-nums; }
+.container { max-width: 1200px; width: 100%; margin: 0 auto; padding: 0 24px; }
 
-.itinerary-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: #111827;
-  padding: 12px 16px;
-  border-bottom: 1px solid #f1f5f9;
+/* Navbar + akun user (sama seperti homepage) */
+.navbar { position: sticky; top: 0; z-index: 30; background: var(--surface); border-bottom: 1px solid var(--border); }
+.nav-inner { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; font-weight: 700; font-size: 18px; }
+.brand-icon {
+  width: 34px; height: 34px; border-radius: var(--radius-sm);
+  background: var(--primary-soft); border: 1px solid var(--border);
+  color: var(--primary); display: inline-flex; align-items: center; justify-content: center; font-weight: 700;
 }
-
-.itinerary-desc {
-  font-size: 13px;
-  color: #6b7280;
-  padding: 12px 16px;
+.nav-links { display: flex; gap: 24px; }
+.nav-links a {
+  text-decoration: none; color: var(--text-muted); font-weight: 600;
+  padding: 18px 0; border-bottom: 2px solid transparent;
 }
-
-.booking-sidebar {
-  position: sticky;
-  top: 90px;
+.nav-links a:hover, .nav-links a.active { color: var(--primary); border-bottom-color: var(--primary); }
+.nav-actions { display: flex; align-items: center; gap: 12px; }
+.user-pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 4px 12px 4px 4px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface);
+  font-size: 13px; font-weight: 600;
 }
-
-.booking-card {
-  background-color: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-  padding: 22px;
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.05);
+.avatar-circle {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--primary); color: #fff; font-size: 11px;
+  display: inline-flex; align-items: center; justify-content: center;
 }
+.link-logout { color: var(--text-muted); font-size: 13px; font-weight: 600; text-decoration: none; }
+.link-logout:hover { color: var(--primary); }
 
-.price-label {
-  display: block;
-  font-size: 12px;
-  color: #6b7280;
-  margin-bottom: 2px;
-}
+/* Konten */
+.main { padding: 28px 0 56px; flex: 1; }
+.breadcrumb { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--text-muted); margin-bottom: 20px; }
+.breadcrumb a { color: var(--text-muted); text-decoration: none; }
+.breadcrumb strong { color: var(--text); }
 
-.price-big {
-  font-size: 24px;
-  font-weight: 700;
-  color: #111827;
-  margin-bottom: 18px;
-}
+.gallery { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 32px; }
+.gallery img { width: 100%; object-fit: cover; border-radius: var(--radius); border: 1px solid var(--border); display: block; }
+.gallery-main { height: 380px; }
+.gallery-side { display: grid; gap: 12px; }
+.gallery-side img { height: 184px; }
 
-.price-unit {
-  font-size: 13px;
-  font-weight: 500;
-  color: #6b7280;
-}
+.layout { display: grid; grid-template-columns: 1.8fr 1fr; gap: 28px; align-items: start; }
+.stack { display: flex; flex-direction: column; gap: 24px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
 
-.schedule-heading {
-  font-size: 13px;
-  font-weight: 700;
-  color: #111827;
-  margin-bottom: 10px;
-}
+.tags { display: flex; gap: 8px; margin-bottom: 10px; }
+.tag { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--primary-soft); color: var(--primary-soft-text); }
+.tag-outline { background: var(--surface); border: 1px solid var(--border); color: var(--text-muted); }
+h1 { font-size: 28px; font-weight: 700; margin-bottom: 8px; }
+h2 { font-size: 18px; font-weight: 700; margin-bottom: 12px; }
+.detail-desc { color: var(--text-muted); }
 
-.schedule-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 18px;
-}
+.highlight-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.highlight-item { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px; font-size: 13px; }
 
+.acc-item { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; margin-bottom: 10px; }
+.acc-head { padding: 14px 16px; font-size: 14px; font-weight: 700; }
+.acc-body { padding: 12px 16px 14px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 13px; }
+
+/* Kartu booking sticky */
+.booking-card { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 16px; }
+.price-block { padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.price-label { font-size: 12px; color: var(--text-muted); }
+.price-big { font-size: 24px; font-weight: 700; }
+.price-unit { color: var(--text-muted); }
+.schedule-title { font-weight: 700; margin-bottom: 10px; }
 .schedule-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border: 1.5px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 12px;
-  cursor: pointer;
-  background-color: #ffffff;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
+  display: flex; align-items: center; gap: 10px; padding: 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  margin-bottom: 8px; cursor: pointer;
 }
+.schedule-option.selected { border-color: var(--primary); background: #f0fdfa; }
+.schedule-option input { accent-color: var(--primary); }
+.schedule-seats { font-size: 12px; color: var(--text-muted); }
 
-.schedule-option:hover {
-  border-color: #0d7367;
+.btn-primary {
+  display: inline-flex; justify-content: center; align-items: center;
+  width: 100%; padding: 11px 16px; border: none; border-radius: var(--radius-sm);
+  background: var(--primary); color: #fff; font-family: inherit;
+  font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer;
 }
+.btn-primary:hover { background: var(--primary-hover); }
+.btn-primary:disabled { opacity: .6; cursor: not-allowed; }
+.feedback { color: #dc2626; font-size: 13px; }
 
-.schedule-option.selected {
-  border-color: #0d7367;
-  background-color: #e6f7f5;
-}
-
-.schedule-option input[type="radio"] {
-  accent-color: #0d7367;
-  width: 16px;
-  height: 16px;
-  cursor: pointer;
-}
-
-.schedule-info {
-  display: flex;
-  flex-direction: column;
-}
-
-.schedule-date {
-  font-size: 13px;
-  font-weight: 700;
-  color: #111827;
-}
-
-.schedule-seats {
-  font-size: 12px;
-  color: #6b7280;
-}
-
-.btn-book {
-  width: 100%;
-  padding: 12px;
-  background-color: #0d7367;
-  color: #ffffff;
-  border: none;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background-color 0.2s ease;
-}
-
-.btn-book:hover {
-  background-color: #0a5a50;
-}
-
-.booking-feedback {
-  margin-top: 10px;
-  font-size: 12px;
-  color: #dc2626;
-  text-align: center;
-}
+.footer { background: #0f172a; color: #fff; padding: 28px 0; font-size: 13px; }
+.footer-inner { display: flex; justify-content: space-between; gap: 12px; }
 
 @media (max-width: 900px) {
-  .content-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .booking-sidebar {
-    position: static;
-  }
-
-  .gallery-grid {
-    height: auto;
-    grid-template-columns: 1fr;
-  }
-
-  .gallery-side {
-    grid-template-rows: none;
-    grid-template-columns: 1fr 1fr;
-  }
+  .gallery, .layout, .highlight-grid { grid-template-columns: 1fr; }
+  .gallery-main { height: 240px; }
+  .gallery-side img { height: 140px; }
+  .booking-card { position: static; }
+  .nav-links { display: none; }
 }
-
-@media (max-width: 640px) {
-  .nav-menu {
-    display: none;
-  }
-
-  .highlight-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .detail-title {
-    font-size: 22px;
-  }
-}
-
 ```
 
-## 5. Kode JavaScript (`static/js/detail_paket.js`)
+## 6. JavaScript (`static/js/detail_paket.js`)
 
-```
-const scheduleInputs = document.querySelectorAll('input[name="schedule"]');
-const scheduleOptions = document.querySelectorAll(".schedule-option");
-const bookBtn = document.getElementById("bookBtn");
-const bookingCard = document.getElementById("bookingCard");
-const bookingFeedback = document.getElementById("bookingFeedback");
+Alur:
+1. Saat radio jadwal berubah → hapus `.selected` dari semua `.schedule-option`, lalu tambah ke label radio yang dipilih.
+2. Kalau belum ada radio terpilih tetapi ada jadwal tersedia, pilih otomatis jadwal tersedia pertama (supaya jadwal pertama yang penuh tidak membuat tombol error).
+3. Saat **Pesan Sekarang** diklik:
+   - Ambil radio `input[name="schedule"]:checked`.
+   - Kalau tidak ada → tampilkan pesan di `#bookingFeedback`.
+   - Ambil `bookingCard.dataset.packageId` dan nilai radio (`schedule_id`).
+   - Redirect ke `/booking/<packageId>?schedule_id=<scheduleId>` dengan `encodeURIComponent`.
 
-// 1. Ganti tampilan highlight hijau saat user memilih jadwal lain
-scheduleInputs.forEach((input) => {
-  input.addEventListener("change", () => {
-    scheduleOptions.forEach((opt) => opt.classList.remove("selected"));
-    const activeLabel = input.closest(".schedule-option");
-    if (activeLabel) {
-      activeLabel.classList.add("selected");
-    }
-    bookingFeedback.hidden = true;
+```js
+(function () {
+  const bookingCard = document.getElementById('bookingCard');
+  const options = document.querySelectorAll('.schedule-option');
+  const radios = document.querySelectorAll('input[name="schedule"]');
+  const bookBtn = document.getElementById('bookBtn');
+  const feedback = document.getElementById('bookingFeedback');
+
+  function markSelected(radio) {
+    options.forEach((opt) => opt.classList.remove('selected'));
+    const label = radio.closest('.schedule-option');
+    if (label) label.classList.add('selected');
+  }
+
+  radios.forEach((radio) => {
+    radio.addEventListener('change', () => {
+      if (feedback) feedback.hidden = true;
+      markSelected(radio);
+    });
   });
-});
 
-// 2. Aksi tombol "Pesan Sekarang"
-bookBtn.addEventListener("click", () => {
-  const selected = document.querySelector('input[name="schedule"]:checked');
-
-  if (!selected) {
-    bookingFeedback.textContent = "Pilih jadwal keberangkatan terlebih dahulu.";
-    bookingFeedback.hidden = false;
-    return;
+  let checked = document.querySelector('input[name="schedule"]:checked');
+  if (!checked) {
+    const firstAvailable = document.querySelector('input[name="schedule"]:not(:disabled)');
+    if (firstAvailable) {
+      firstAvailable.checked = true;
+      markSelected(firstAvailable);
+    }
   }
 
-  const seatsLeft = Number(selected.dataset.seats);
-  if (seatsLeft <= 0) {
-    bookingFeedback.textContent = "Maaf, kursi untuk jadwal ini sudah penuh.";
-    bookingFeedback.hidden = false;
-    return;
+  if (bookBtn && bookingCard) {
+    bookBtn.addEventListener('click', () => {
+      const selected = document.querySelector('input[name="schedule"]:checked');
+      if (!selected) {
+        if (feedback) {
+          feedback.textContent = 'Pilih jadwal keberangkatan yang tersedia terlebih dahulu.';
+          feedback.hidden = false;
+        }
+        return;
+      }
+
+      const packageId = bookingCard.dataset.packageId;
+      const scheduleId = selected.value;
+      window.location.href = '/booking/' + encodeURIComponent(packageId)
+        + '?schedule_id=' + encodeURIComponent(scheduleId);
+    });
   }
-
-  const packageId = bookingCard.dataset.packageId;
-  const scheduleId = selected.value;
-
-  // Arahkan ke halaman form pemesanan (Fase 3)
-  window.location.href = `/booking/${packageId}?schedule_id=${encodeURIComponent(scheduleId)}`;
-});
-
+})();
 ```
 
-## 6. Checklist Pengujian Frontend
-
-* \[ \] Galeri tampil 1 foto besar di kiri dan 2 foto kecil bertumpuk di kanan.
-
-* \[ \] Klik radio jadwal kedua → border dan background mint (`#E6F7F5`) berpindah ke jadwal kedua.
-
-* \[ \] Saat halaman di-scroll di desktop, kartu harga di kanan tetap menempel (`sticky`).
-
-* \[ \] Di layar HP (`< 640px`), kartu booking turun ke bawah dan highlight menjadi 1 kolom.
-
-* \[ \] Klik **Pesan Sekarang** mengarahkan URL ke `/booking/<id>?schedule_id=<sch_id>`.
+## 7. Checklist Pengujian
+- [ ] Halaman hanya bisa dibuka setelah login (route backend redirect ke `/login`).
+- [ ] Navbar menampilkan **GasTravelIn**, menu Beranda/Katalog Paket, dan **akun user seperti homepage** (bukan tulisan Admin Panel).
+- [ ] Nama user & inisial avatar tampil dari session/Jinja; tombol **Keluar** mengarah ke `/logout`.
+- [ ] Breadcrumb menampilkan nama paket dari database.
+- [ ] Galeri tampil 1 foto besar kiri + 2 foto kecil kanan di desktop, dan menumpuk rapi di HP.
+- [ ] Badge lokasi & durasi, deskripsi, highlight, dan itinerary terisi dari `pkg`.
+- [ ] Harga tampil format rupiah (`Rp 2.450.000`).
+- [ ] Jadwal dari `pkg.schedules`; jadwal penuh berstatus disabled dan bertuliskan `Kursi penuh`.
+- [ ] Klik radio jadwal lain → border & background mint pindah ke jadwal tersebut.
+- [ ] Klik **Pesan Sekarang** → URL `/booking/<package_id>?schedule_id=<schedule_id>`.
+- [ ] Sidebar booking tetap sticky saat scroll desktop dan turun ke bawah di layar kecil.
+- [ ] Tidak ada link mati ke Admin Panel, Lacak Reservasi, atau file gambar yang tidak ada di `static/img/`.
