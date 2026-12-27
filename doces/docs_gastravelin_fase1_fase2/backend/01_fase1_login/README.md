@@ -1,5 +1,21 @@
 # Backend Login Role-Based — GasTravelIn (Python Flask + MongoDB)
 
+**Bagian:** Backend | **Fase:** 1 (Auth — Login) | **Target:** 27 Desember 2026 | **Tenggat Akhir Proyek:** 31 Desember 2026  
+**Pasangan Frontend:** [`../../frontend/01_fase1_login/README.md`](../../frontend/01_fase1_login/README.md) | **Panduan Master:** [`../../README_MASTER_PROYEK.md`](../../README_MASTER_PROYEK.md)
+
+## 0. Peta Fase Backend & Catatan Integrasi
+
+| Fase | Scope Backend (`app.py` & MongoDB) | Collection | Target |
+| :--- | :--- | :--- | :--- |
+| **Fase 1** | **`/`, `/login`, `POST /api/login`, `/logout`** — dokumen ini | `users` | **27 Des 2026** |
+| **Fase 1** | `/register`, `POST /api/register` | `users` | Lihat `../02_fase1_registrasi/README.md` |
+| **Fase 2** | `/dashboard`, `/api/packages`, `/paket/<id>`, `/api/packages/<id>` | `packages` | Lihat `../03_fase2_homepage/` & `../04_fase2_detail_paket/` |
+| **Fase 3** | `/booking/<id>`, `POST /api/bookings`, lacak reservasi | `bookings` | 28 Des 2026 |
+| **Fase 4** | `/admin/dashboard`, CRUD paket & update status order | `packages`, `bookings` | 29 Des 2026 |
+| **Final** | Uji End-to-End & Security Check | Semua | **30–31 Des 2026** |
+
+> **Catatan Nama File Template:** File login asli Galang bernama **`templates/index.html`**. Kamu bisa langsung pakai `render_template("index.html")` di route `/` dan `/login`, **atau** rename file tersebut menjadi `templates/login.html` agar seragam dengan dokumentasi lama.
+
 Panduan implementasi fitur **Login 1 Pintu (Role-Based Access Control)** untuk proyek **GasTravelIn / NusaTrip** menggunakan **Python Flask** dan **MongoDB**. Akun **Admin** dan **User** masuk lewat satu halaman login yang sama, lalu otomatis diarahkan ke halaman masing-masing berdasarkan field `role` di database.
 
 ## Checklist Pekerjaan Backend & Database
@@ -238,76 +254,10 @@ if __name__ == "__main__":
 
 ```
 
-## 5. Integrasi Frontend (`templates/` & `static/`)
 
-### `templates/login.html`
+> *Kode HTML, CSS, dan JavaScript lengkap untuk halaman login dipisahkan ke [`../../frontend/01_fase1_login/README.md`](../../frontend/01_fase1_login/README.md).*
 
-```
-<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
-<!-- ... isi form login tetap sama ... -->
-<script src="{{ url_for('static', filename='js/script.js') }}"></script>
-
-```
-
-### `static/css/style.css`
-
-```
-background-image: url('../img/raja_ampat.jpg');
-
-```
-
-### `static/js/script.js`
-
-Bagian ambil elemen & tombol **Lihat/Tutup** password tetap sama. Ganti bagian `submit` menjadi:
-
-```
-loginForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-
-  const email = document.getElementById('email').value.trim();
-  const password = passwordInput.value;
-  const remember = document.getElementById('remember').checked;
-
-  try {
-    const response = await fetch('/api/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, remember }),
-    });
-
-    const data = await response.json();
-
-    if (response.ok) {
-      window.location.href = data.redirect_url;
-    } else {
-      alert(data.message || 'Gagal masuk. Coba lagi.');
-    }
-  } catch (err) {
-    alert('Tidak dapat terhubung ke server Python.');
-  }
-});
-
-```
-
-### `templates/admin.html` (Sementara untuk Uji Coba)
-
-```
-<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8" />
-  <title>Admin Panel — GasTravelIn</title>
-</head>
-<body style="font-family: sans-serif; padding: 40px;">
-  <h1>Halo Admin, {{ nama_user }}!</h1>
-  <p>Halaman pengelolaan paket wisata MongoDB.</p>
-  <a href="/logout">Keluar (Logout)</a>
-</body>
-</html>
-
-```
-
-## 6. Menjalankan & Menguji Aplikasi
+## 5. Menjalankan & Menguji Aplikasi
 
 ```
 python3 seed_users.py

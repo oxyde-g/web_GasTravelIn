@@ -1,5 +1,20 @@
 # Backend Homepage & CRUD Paket Wisata — Python Flask + MongoDB
 
+**Bagian:** Backend | **Fase:** 2 (Homepage & CRUD Paket Wisata) | **Target:** 27 Desember 2026 | **Tenggat Akhir Proyek:** 31 Desember 2026  
+**Pasangan Frontend:** [`../../frontend/03_fase2_homepage/README.md`](../../frontend/03_fase2_homepage/README.md) | **Panduan Master:** [`../../README_MASTER_PROYEK.md`](../../README_MASTER_PROYEK.md)
+
+## 0. Peta Fase Backend & Sinkronisasi Skema
+
+| Fase | Scope Backend (`app.py` & `seed_packages.py`) | Collection | Target |
+| :--- | :--- | :--- | :--- |
+| **Fase 1** | Auth: Login & Registrasi | `users` | Lihat `../01_fase1_login/` & `../02_fase1_registrasi/` |
+| **Fase 2** | **`/dashboard`, `/api/packages`, `POST/DELETE /api/admin/packages`** — dokumen ini | `packages` | **27 Des 2026** |
+| **Fase 2** | `/paket/<id>`, `/api/packages/<id>` | `packages` | Lihat `../04_fase2_detail_paket/README.md` |
+| **Fase 3–4** | Booking API & Admin Panel lengkap | `bookings`, `packages` | 28–29 Des 2026 |
+| **Final** | Uji End-to-End & Security Check | Semua | **30–31 Des 2026** |
+
+> **Penting:** Untuk fitur Detail Paket (`../04_fase2_detail_paket/README.md`), koleksi `packages` akan diperluas dengan field `gallery`, `highlights`, `itinerary`, dan `schedules` tanpa menghapus field lama dari Homepage. Gunakan **1 file `seed_packages.py` versi terbaru** dari `../04_fase2_detail_paket/README.md` saat mengisi database akhir.
+
 Panduan backend lanjutan untuk membuat halaman **Homepage NusaTrip / GasTravelIn** menampilkan paket wisata **langsung dari database MongoDB** — sekaligus memungkinkan **Admin menambah dan menghapus destinasi wisata** secara dinamis tanpa menyentuh file HTML.
 
 > **Prasyarat:** Selesaikan terlebih dahulu **`README_Backend_Login.md`** (`app.py`, `.env`, koleksi `users`, dan sistem login *role-based*).
