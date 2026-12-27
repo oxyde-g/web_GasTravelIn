@@ -1,15 +1,17 @@
 # Frontend Homepage — NusaTrip / GasTravelIn (HTML, CSS, JS)
 
+> ⚠️ **Versi lama.** Kontrak final & langkah belajar manual ada di [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md).
+
 **Bagian:** Frontend | **Fase:** 2 (Homepage & Katalog Paket) | **Target:** 27 Desember 2026 | **Tenggat Akhir Proyek:** 31 Desember 2026  
-**Pasangan Backend:** [`../../backend/03_fase2_homepage/README.md`](../../backend/03_fase2_homepage/README.md) | **Panduan Master:** [`../../README_MASTER_PROYEK.md`](../../README_MASTER_PROYEK.md)
+**Pasangan Backend:** [`../backend/03_homepage.md`](../backend/03_homepage.md) | **Panduan Utama:** [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md)
 
 ## 0. Peta Fase & Checklist Fix File Asli Kamu (WAJIB)
 
 | Fase | Scope Frontend | Target | Status |
 | :--- | :--- | :--- | :--- |
-| **Fase 1** | Login & Registrasi | 27 Des 2026 | Lihat `../01_fase1_login/` & `../02_fase1_registrasi/` |
+| **Fase 1** | Login & Registrasi | 27 Des 2026 | Lihat `01_login.md` & `02_register.md` |
 | **Fase 2** | **Homepage (`homepage.html`, `homepage.css`, `homepage.js`)** — dokumen ini | **27 Des 2026** | Perlu fix ID JS & link Detail Paket |
-| **Fase 2** | Detail Paket (`detail_paket.html`, `.css`, `.js`) | 27 Des 2026 | Lihat `../04_fase2_detail_paket/README.md` |
+| **Fase 2** | Detail Paket (`detail_paket.html`, `.css`, `.js`) | 27 Des 2026 | Lihat `04_detail_paket.md` |
 | **Fase 3–4** | Booking, Lacak Reservasi & Admin Panel | 28–29 Des 2026 | Menyusul |
 | **Final** | Integrasi Penuh & Demo | **30–31 Des 2026** | **Tenggat Akhir** |
 

@@ -1,15 +1,17 @@
 # Backend Registrasi Akun — GasTravelIn (Python Flask + MongoDB)
 
+> ⚠️ **Versi lama.** Kontrak final & langkah belajar manual ada di [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md).
+
 **Bagian:** Backend | **Fase:** 1 (Auth — Registrasi) | **Target:** 27 Desember 2026 | **Tenggat Akhir Proyek:** 31 Desember 2026  
-**Pasangan Frontend:** [`../../frontend/02_fase1_registrasi/README.md`](../../frontend/02_fase1_registrasi/README.md) | **Panduan Master:** [`../../README_MASTER_PROYEK.md`](../../README_MASTER_PROYEK.md)
+**Pasangan Frontend:** [`../frontend/02_register.md`](../frontend/02_register.md) | **Panduan Utama:** [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md)
 
 ## 0. Peta Fase & Kontrak API Registrasi
 
 | Fase | Scope Backend (`app.py` & MongoDB) | Collection | Target |
 | :--- | :--- | :--- | :--- |
 | **Fase 1** | **`GET /register`, `POST /api/register`** — dokumen ini | `users` | **27 Des 2026** |
-| **Fase 1** | `/`, `/login`, `POST /api/login`, `/logout` | `users` | Lihat `../01_fase1_login/README.md` |
-| **Fase 2** | Homepage & Detail Paket API | `packages` | Lihat `../03_fase2_homepage/` & `../04_fase2_detail_paket/` |
+| **Fase 1** | `/`, `/login`, `POST /api/login`, `/logout` | `users` | Lihat `01_login.md` |
+| **Fase 2** | Homepage & Detail Paket API | `packages` | Lihat `03_homepage.md` & `04_detail_paket.md` |
 | **Fase 3–4** | Booking API & Admin CRUD API | `bookings`, `packages` | 28–29 Des 2026 |
 | **Final** | Uji End-to-End & Security Check | Semua | **30–31 Des 2026** |
 
@@ -103,4 +105,4 @@ def api_register():
 - [ ] Tes `POST /api/register` lewat Postman/Thunder Client atau form langsung → mengembalikan HTTP `201`.
 - [ ] Cek MongoDB Compass (`gastravelin_db.users`): field `password` **wajib ter-hash** (dimulai dengan `scrypt:` / `pbkdf2:`), dan `role` bernilai `"user"`.
 - [ ] Daftar ulang dengan email/username yang sama → backend menolak dengan HTTP `409 Conflict`.
-- [ ] Akun baru tersebut bisa langsung dipakai login di `POST /api/login` (`../01_fase1_login/README.md`).
+- [ ] Akun baru tersebut bisa langsung dipakai login di `POST /api/login` (`01_login.md`).

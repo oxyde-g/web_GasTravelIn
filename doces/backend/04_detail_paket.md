@@ -1,7 +1,9 @@
 # Backend — Halaman Detail Paket Wisata & Roadmap Proyek (Python Flask + MongoDB)
 
+> ⚠️ **Versi lama.** Kontrak final & langkah belajar manual ada di [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md).
+
 **Bagian:** Backend | **Fase:** 2 (Detail Paket Wisata) | **Target:** 27 Desember 2026 | **Tenggat Akhir Proyek:** 31 Desember 2026  
-**Pasangan Frontend:** [`../../frontend/04_fase2_detail_paket/README.md`](../../frontend/04_fase2_detail_paket/README.md) | **Panduan Master:** [`../../README_MASTER_PROYEK.md`](../../README_MASTER_PROYEK.md)
+**Pasangan Frontend:** [`../frontend/04_detail_paket.md`](../frontend/04_detail_paket.md) | **Panduan Utama:** [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md)
 
 Panduan backend untuk menghubungkan halaman **Detail Paket Wisata** (`detail_paket.html`) ke MongoDB **`gastravelin_db`** sekaligus **peta fase dan tenggat akhir 31 Desember 2026** supaya tim frontend & backend berjalan seirama.
 

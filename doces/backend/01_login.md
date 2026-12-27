@@ -1,15 +1,17 @@
 # Backend Login Role-Based — GasTravelIn (Python Flask + MongoDB)
 
+> ⚠️ **Versi lama.** Kontrak final & langkah belajar manual ada di [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md).
+
 **Bagian:** Backend | **Fase:** 1 (Auth — Login) | **Target:** 27 Desember 2026 | **Tenggat Akhir Proyek:** 31 Desember 2026  
-**Pasangan Frontend:** [`../../frontend/01_fase1_login/README.md`](../../frontend/01_fase1_login/README.md) | **Panduan Master:** [`../../README_MASTER_PROYEK.md`](../../README_MASTER_PROYEK.md)
+**Pasangan Frontend:** [`../frontend/01_login.md`](../frontend/01_login.md) | **Panduan Utama:** [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md)
 
 ## 0. Peta Fase Backend & Catatan Integrasi
 
 | Fase | Scope Backend (`app.py` & MongoDB) | Collection | Target |
 | :--- | :--- | :--- | :--- |
 | **Fase 1** | **`/`, `/login`, `POST /api/login`, `/logout`** — dokumen ini | `users` | **27 Des 2026** |
-| **Fase 1** | `/register`, `POST /api/register` | `users` | Lihat `../02_fase1_registrasi/README.md` |
-| **Fase 2** | `/dashboard`, `/api/packages`, `/paket/<id>`, `/api/packages/<id>` | `packages` | Lihat `../03_fase2_homepage/` & `../04_fase2_detail_paket/` |
+| **Fase 1** | `/register`, `POST /api/register` | `users` | Lihat `02_register.md` |
+| **Fase 2** | `/dashboard`, `/api/packages`, `/paket/<id>`, `/api/packages/<id>` | `packages` | Lihat `03_homepage.md` & `04_detail_paket.md` |
 | **Fase 3** | `/booking/<id>`, `POST /api/bookings`, lacak reservasi | `bookings` | 28 Des 2026 |
 | **Fase 4** | `/admin/dashboard`, CRUD paket & update status order | `packages`, `bookings` | 29 Des 2026 |
 | **Final** | Uji End-to-End & Security Check | Semua | **30–31 Des 2026** |
@@ -255,7 +257,7 @@ if __name__ == "__main__":
 ```
 
 
-> *Kode HTML, CSS, dan JavaScript lengkap untuk halaman login dipisahkan ke [`../../frontend/01_fase1_login/README.md`](../../frontend/01_fase1_login/README.md).*
+> *Kode HTML, CSS, dan JavaScript lengkap untuk halaman login dipisahkan ke [`../frontend/01_login.md`](../frontend/01_login.md).*
 
 ## 5. Menjalankan & Menguji Aplikasi
 

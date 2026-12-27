@@ -1,5 +1,7 @@
 # Panduan Master & Peta Fase Proyek GasTravelIn / NusaTrip (Flask + MongoDB)
 
+> ⚠️ **Dokumen versi lama (arsip referensi kode).** Ada beberapa kontrak yang sudah diperbarui. Untuk panduan belajar manual yang berlaku, baca **[`PANDUAN_BELAJAR_MANUAL.md`](PANDUAN_BELAJAR_MANUAL.md)**.
+
 > **Tenggat Akhir Proyek:** **31 Desember 2026** (Sisa 4 hari dari 27 Desember 2026)  
 > **Folder Utama:** `gastravelin-app/` (1 folder proyek, 1 server Flask `app.py`, 1 database MongoDB `gastravelin_db`)
 

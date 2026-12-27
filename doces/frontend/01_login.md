@@ -1,15 +1,17 @@
 # Frontend Login — GasTravelIn (HTML, CSS, JavaScript)
 
+> ⚠️ **Versi lama.** Kontrak final & langkah belajar manual ada di [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md).
+
 **Bagian:** Frontend | **Fase:** 1 (Auth — Login) | **Target:** 27 Desember 2026 | **Tenggat Akhir Proyek:** 31 Desember 2026  
-**Pasangan Backend:** [`../../backend/01_fase1_login/README.md`](../../backend/01_fase1_login/README.md) | **Panduan Master:** [`../../README_MASTER_PROYEK.md`](../../README_MASTER_PROYEK.md)
+**Pasangan Backend:** [`../backend/01_login.md`](../backend/01_login.md) | **Panduan Utama:** [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md)
 
 ## 0. Peta Fase & Checklist Fix File Asli Kamu (WAJIB)
 
 | Fase | Scope Frontend | Target | Status |
 | :--- | :--- | :--- | :--- |
 | **Fase 1** | **Login (`index.html`, `style.css`, `script.js`)** — dokumen ini | **27 Des 2026** | Perlu fix bug kritis |
-| **Fase 1** | Registrasi (`register.html`, `register.js`) | 27 Des 2026 | Lihat `../02_fase1_registrasi/README.md` |
-| **Fase 2** | Homepage & Detail Paket | 27 Des 2026 | Lihat `../03_fase2_homepage/` & `../04_fase2_detail_paket/` |
+| **Fase 1** | Registrasi (`register.html`, `register.js`) | 27 Des 2026 | Lihat `02_register.md` |
+| **Fase 2** | Homepage & Detail Paket | 27 Des 2026 | Lihat `03_homepage.md` & `04_detail_paket.md` |
 | **Fase 3** | Form Pemesanan & Lacak Reservasi | 28 Des 2026 | Belum dimulai |
 | **Fase 4** | Admin Panel | 29 Des 2026 | Belum dimulai |
 | **Final** | Integrasi Penuh & Demo | **30–31 Des 2026** | **Tenggat Akhir** |

@@ -1,7 +1,9 @@
 # Frontend — Halaman Detail Paket Wisata & Roadmap Proyek (GasTravelIn / NusaTrip)
 
+> ⚠️ **Versi lama.** Kontrak final & langkah belajar manual ada di [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md).
+
 **Bagian:** Frontend | **Fase:** 2 (Detail Paket Wisata) | **Target:** 27 Desember 2026 | **Tenggat Akhir Proyek:** 31 Desember 2026  
-**Pasangan Backend:** [`../../backend/04_fase2_detail_paket/README.md`](../../backend/04_fase2_detail_paket/README.md) | **Panduan Master:** [`../../README_MASTER_PROYEK.md`](../../README_MASTER_PROYEK.md)
+**Pasangan Backend:** [`../backend/04_detail_paket.md`](../backend/04_detail_paket.md) | **Panduan Utama:** [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md)
 
 Panduan lengkap halaman **Detail Paket Wisata** (`templates/detail_paket.html`, `static/css/detail_paket.css`, `static/js/detail_paket.js`) beserta **peta fase pengerjaan dan tenggat akhir 31 Desember 2026** agar tim frontend dan backend punya arah yang sama.
 
