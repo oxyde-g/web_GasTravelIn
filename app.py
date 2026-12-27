@@ -1,5 +1,5 @@
 import os
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 from flask import (
     Flask,
@@ -12,6 +12,7 @@ from flask import (
 )
 from pymongo import MongoClient
 from werkzeug.security import check_password_hash, generate_password_hash
+from bson.objectid import ObjectId
 
 load_dotenv()
 app = Flask(__name__)
@@ -21,6 +22,24 @@ app.permanent_session_lifetime = timedelta(days=7)
 client = MongoClient(os.getenv("MONGO_URI", "mongodb://localhost:27017"))
 db = client[os.getenv("DB_NAME", "gastravelin_db")]
 users_col = db["users"]
+packages_col = db["packages"]
+
+# helper
+def serialize_package(doc):
+    return {
+        "id": str(doc["_id"]),
+        "title": doc["title"],
+        "location": doc["location"],
+        "duration": doc["duration"],
+        "month": doc["month"],
+        "price": doc["price"],
+        "seats": doc["seats"],
+        "image": doc.get("image", "bromo.jpg"),
+        "dest_keywords": doc.get("dest_keywords", doc["location"].lower()),
+        "description": doc.get("description", ""),
+        "is_popular": doc.get("is_popular", False),
+    }
+
 
 @app.route('/')
 def index():
@@ -67,11 +86,79 @@ def login():
         "redirect_url": tujuan
     }), 200
 
+@app.route("/register", methods=["GET"])
+def register_page():
+    if session.get("role") == "admin":
+        return redirect(url_for("admin_dashboard"))
+    elif session.get("role") == "user":
+        return redirect(url_for("user_dashboard"))
+    return render_template("register.html")
+
+@app.route("/api/register", methods=["POST"])
+def register():
+    data = request.get_json() or {}
+    nama = (data.get("nama") or "").strip()
+    email = (data.get("email") or "").strip().lower()
+    whatsapp = (data.get("whatsapp") or "").strip()
+    password = data.get("password") or ""
+    confirm_password = data.get("confirm_password") or ""
+    agree_terms = bool(data.get("agree_terms", False))
+
+    if not nama or not email or not whatsapp or not password:
+        return jsonify({"error": "Semua kolom data harus diisi"}), 400
+
+    if len(password) < 4:
+        return jsonify({"error": "Password harus memiliki minimal 4 karakter"}), 400
+
+    if password != confirm_password:
+        return jsonify({"error" : "Konfirmasi password tidak sesuai"}), 400
+
+    if not agree_terms:
+        return jsonify({"error": "Wajib untuk menyetujui syarat dan ketentuan"}), 400
+
+    if users_col.find_one({"email": email}):
+        return jsonify({"error": "Email sudah pernah terdaftar"}), 400
+
+    # buat username otomatis dari email
+    base_username = email.split("@")[0]
+    username = base_username
+    counter = 1
+    while users_col.find_one({"username": username}):
+        username = f"{base_username}{counter}"
+        counter += 1
+
+    user_baru = {
+        "nama": nama,
+        "username": username,
+        "email": email,
+        "whatsapp": whatsapp,
+        "password": generate_password_hash(password),
+        "role": "user",
+        "created_at": datetime.now(timezone.utc)
+    }
+    result = users_col.insert_one(user_baru)
+
+    session.clear()
+    session["user_id"] = str(result.inserted_id)
+    session["nama"] = nama
+    session["role"] = "user"
+
+    return jsonify({
+        "message": "Registrasi berhasil",
+        "redirect_url": "/dashboard"
+    }), 201
+
 @app.route("/dashboard")
 def user_dashboard():
     if "user_id" not in session or session.get("role") != "user":
         return redirect(url_for("login_page"))
-    return render_template("homepage.html", nama=session.get("nama"))
+    semua_paket = [serialize_package(p) for p in packages_col.find()]
+    return render_template(
+        "homepage.html",
+        nama=session.get("nama"),
+        packages=semua_paket,
+        total_packages=len(semua_paket)
+    )
 
 @app.route("/admin/dashboard")
 def admin_dashboard():
