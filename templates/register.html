@@ -51,13 +51,51 @@
                             <input type="email"  id="email"  name="email" placeholder="nama@email.com" required />
                         </div>
 
-                        <div class="input-group"> </div>
+                        <div class="input-group"> 
+                            <label for="whatsapp">No. WhatsApp</label>
+                            <input type="tel" id="whatsapp" name="whatsapp" placeholder="0812-xxxx-xxxx" required/>
+                        </div>
                     </div>
 
+                    <!--input password -->
+                    <div class="input-group">
+                        <label for="password">password</label>
+                        <div class="password-box">
+                            <input type="password" id="password" name="password"  placeholder="Minimal 4 karakter"  minlength="4" required />
+                            <button type="button" id="togglePassword" class="toggle-btn">
+                                Lihat
+                            </button>
+                        </div>
+                    </div>
+
+                    <!--  input konfirmasi pasword  -->
+                      <div class="input-group">
+                        <label for="confirmPassword">Konfirmasi Password</label>
+                        <input type="password" id="confirmPassword" name="confirmPassword"  placeholder="Ulangi password"  minlength="4" required/>
+                      </div>
+
+                      <!-- syarat dan ketentuan -->
+
+                      <label class="terms-check">
+                        <input type="checkbox" id="agreeTerms" checked required />
+                        <span>Saya menyetujui syarat &amp; ketentuan layanan GasTravelIn </span>
+                      </label>
+
+                      <button type="submit" submit" class="btn-submit">Daftar Sekarang</button>
+
+
+
+
                 </form>
+
+                <!--    link kembvalike halanman logen -->
+                    <p class="auth-switch">Sudah punya akun? <a href="/login">Masuk di sini</a></p>
             </div>
         </section>
     </main>
+
+
+    <script src="../static/js/register.js"></script>
 
     
 </body>

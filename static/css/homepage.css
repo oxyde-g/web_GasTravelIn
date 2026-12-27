@@ -116,7 +116,7 @@ body {
 /*hero banner bromo*/
 
 .hero {
-    background-image: url('bromo.jpg');
+    background-image: url('../img/bromo.jpg');
     background-size: cover;
     background-position: center;
     min-height: 360px;
@@ -223,7 +223,7 @@ body {
     padding: 48px 24px 64px;
 }
 
-.section-harder {
+.section-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -250,7 +250,7 @@ body {
     text-decoration: underline;
 }
 
-.card-grid {
+.cards-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 22px;
@@ -362,11 +362,11 @@ body {
 
 /*cara pesan*/
 
-.step-section {
+.steps-section {
     margin-top: 52px;
 }
 
-.step-grid {
+.steps-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 20px;
@@ -453,6 +453,109 @@ body {
     color: #94a3b8;
     text-decoration: none;
 }
+
+.footer-bottom {
+  padding-top: 20px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+/*popup detail paket*/
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.6);
+  display: flex;
+   align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 100;
+}
+
+.modal-backdrop[hidden] {
+  display: none;
+}
+
+.modal-box {
+  background-color: #ffffff;
+  border-radius: 12px;
+  max-width: 460px;
+  width: 100%;
+  padding: 26px;
+  position: relative;
+}
+
+.modal-box .seat-badge {
+  position: static;
+  display: inline-block;
+}
+
+.modal-close {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  background: none;
+  border: none;
+  font-size: 24px;
+  color: #6b7280;
+  cursor: pointer;
+}
+
+.modal-title {
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.modal-desc {
+  font-size: 14px;
+  color: #4b5563;
+  margin-bottom: 22px;
+}
+
+.modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 16px;
+  border-top: 1px solid #e5e7eb;
+}
+/*responsive hp dan juga tablet*/
+
+@media (max-width: 900px) {
+  .search-card {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .cards-grid,
+  .steps-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .footer-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .nav-menu {
+    display: none;
+  }
+  .hero-title {
+    font-size: 26px;
+  }
+
+  .search-card,
+  .cards-grid,
+  .steps-grid,
+  .footer-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+
+
 
 
 
