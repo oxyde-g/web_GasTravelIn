@@ -12,7 +12,7 @@ from flask import (
 )
 from pymongo import MongoClient
 from werkzeug.security import check_password_hash, generate_password_hash
-from bson.objectid import ObjectId
+from bson.objectid import ObjectId, InvalidId
 
 load_dotenv()
 app = Flask(__name__)
@@ -40,6 +40,45 @@ def serialize_package(doc):
         "is_popular": doc.get("is_popular", False),
     }
 
+def serialize_package_detail(doc):
+    """ubah dokumen mongodb biar aman buat template, json"""
+    if not doc:
+        return None
+
+    image_default = doc.get("image", "labuan_bajo.jpg")
+    gallery = doc.get("gallery") or ["image_default", "image_default", "image_default"]
+    while len(gallery) < 3:
+        gallery.append(image_default)
+
+    return {
+        "id": str(doc["_id"]),
+        "title": doc.get("title", ""),
+        "location": doc.get("location", ""),
+        "duration": doc.get("duration", ""),
+        "duration_label": doc.get("duration_label") or doc.get("duration", ""),
+        "price": int(doc.get("price", 0)),
+        "seats": int(doc.get("seats", 0)),
+        "image": image_default,
+        "gallery": gallery[:3],
+        "description": doc.get("description", ""),
+        "highlights": doc.get("highlights", []),
+        "itinerary": doc.get("itinerary", []),
+        "schedules": doc.get("schedules", [
+            {
+                "id": "default",
+                "label": "Jadwal Menyesuaikan",
+                "seats_left": int(doc.get("seats", 0)),
+            }
+        ]),
+    }
+
+def find_package_by_id(package_id):
+    try:
+        oid = ObjectId(package_id)
+    except (InvalidID, TypeError):
+        return None
+    return package_col.find_one({"_id": oid})
+        
 
 @app.route('/')
 def index():
@@ -85,6 +124,11 @@ def login():
         "role": user["role"],
         "redirect_url": tujuan
     }), 200
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("login_page"))
 
 @app.route("/register", methods=["GET"])
 def register_page():
@@ -168,10 +212,22 @@ def admin_dashboard():
         return redirect(url_for("user_dashboard"))
     return render_template("admin.html", nama=session.get("nama"))
 
-@app.route("/logout")
-def logout():
-    session.clear()
-    return redirect(url_for("login_page"))
+@app.route("/packages/<package_id>")
+def detail_paket(package_id):
+    if "user_id" not in session:
+        return redirect(url_for("login_page"))
+
+    doc = find_package_by_id(package_id)
+    if not doc:
+        return "Paket wisata tidak ditemukan.", 404
+
+    pkg = serialize_package_detail(doc)
+    return render_template(
+        "detail_paket.html",
+        pkg=pkg,
+        nama_user=session.get("nama", "Traveler"),
+    )
+    
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
