@@ -1,0 +1,128 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+
+:root {
+  --bg: #f8faf9;
+  --surface: #ffffff;
+  --primary: #0f766e;
+  --primary-hover: #0d5f59;
+  --primary-soft: #ccfbf1;
+  --primary-soft-text: #115e59;
+  --text: #0f172a;
+  --text-muted: #64748b;
+  --border: #e2e8f0;
+  --radius: 8px;
+  --radius-sm: 6px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+.container { max-width: 1200px; width: 100%; margin: 0 auto; padding: 0 24px; }
+
+/* Navbar + akun user (sama seperti homepage) */
+.navbar { position: sticky; top: 0; z-index: 30; background: var(--surface); border-bottom: 1px solid var(--border); }
+.nav-inner { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; font-weight: 700; font-size: 18px; }
+.brand-icon {
+  width: 34px; height: 34px; border-radius: var(--radius-sm);
+  background: var(--primary-soft); border: 1px solid var(--border);
+  color: var(--primary); display: inline-flex; align-items: center; justify-content: center; font-weight: 700;
+}
+.nav-links { display: flex; gap: 24px; }
+.nav-links a {
+  text-decoration: none; color: var(--text-muted); font-weight: 600;
+  padding: 18px 0; border-bottom: 2px solid transparent;
+}
+.nav-links a:hover, .nav-links a.active { color: var(--primary); border-bottom-color: var(--primary); }
+.nav-actions { display: flex; align-items: center; gap: 12px; }
+.user-pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 4px 12px 4px 4px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface);
+  font-size: 13px; font-weight: 600;
+}
+.avatar-circle {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--primary); color: #fff; font-size: 11px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.link-logout { color: var(--text-muted); font-size: 13px; font-weight: 600; text-decoration: none; }
+.link-logout:hover { color: var(--primary); }
+
+/* Konten */
+.main { padding: 28px 0 56px; flex: 1; }
+.breadcrumb { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--text-muted); margin-bottom: 20px; }
+.breadcrumb a { color: var(--text-muted); text-decoration: none; }
+.breadcrumb strong { color: var(--text); }
+
+.gallery { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 32px; }
+.gallery img { width: 100%; object-fit: cover; border-radius: var(--radius); border: 1px solid var(--border); display: block; }
+.gallery-main { height: 380px; }
+.gallery-side { display: grid; gap: 12px; }
+.gallery-side img { height: 184px; }
+
+.layout { display: grid; grid-template-columns: 1.8fr 1fr; gap: 28px; align-items: start; }
+.stack { display: flex; flex-direction: column; gap: 24px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+
+.tags { display: flex; gap: 8px; margin-bottom: 10px; }
+.tag { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--primary-soft); color: var(--primary-soft-text); }
+.tag-outline { background: var(--surface); border: 1px solid var(--border); color: var(--text-muted); }
+h1 { font-size: 28px; font-weight: 700; margin-bottom: 8px; }
+h2 { font-size: 18px; font-weight: 700; margin-bottom: 12px; }
+.detail-desc { color: var(--text-muted); }
+
+.highlight-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.highlight-item { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px; font-size: 13px; }
+
+.acc-item { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; margin-bottom: 10px; }
+.acc-head { padding: 14px 16px; font-size: 14px; font-weight: 700; }
+.acc-body { padding: 12px 16px 14px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 13px; }
+
+/* Kartu booking sticky */
+.booking-card { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 16px; }
+.price-block { padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.price-label { font-size: 12px; color: var(--text-muted); }
+.price-big { font-size: 24px; font-weight: 700; }
+.price-unit { color: var(--text-muted); }
+.schedule-title { font-weight: 700; margin-bottom: 10px; }
+.schedule-option {
+  display: flex; align-items: center; gap: 10px; padding: 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  margin-bottom: 8px; cursor: pointer;
+}
+.schedule-option.selected { border-color: var(--primary); background: #f0fdfa; }
+.schedule-option input { accent-color: var(--primary); }
+.schedule-seats { font-size: 12px; color: var(--text-muted); }
+
+.btn-primary {
+  display: inline-flex; justify-content: center; align-items: center;
+  width: 100%; padding: 11px 16px; border: none; border-radius: var(--radius-sm);
+  background: var(--primary); color: #fff; font-family: inherit;
+  font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+.btn-primary:hover { background: var(--primary-hover); }
+.btn-primary:disabled { opacity: .6; cursor: not-allowed; }
+.feedback { color: #dc2626; font-size: 13px; }
+
+.footer { background: #0f172a; color: #fff; padding: 28px 0; font-size: 13px; }
+.footer-inner { display: flex; justify-content: space-between; gap: 12px; }
+
+@media (max-width: 900px) {
+  .gallery, .layout, .highlight-grid { grid-template-columns: 1fr; }
+  .gallery-main { height: 240px; }
+  .gallery-side img { height: 140px; }
+  .booking-card { position: static; }
+  .nav-links { display: none; }
+}
