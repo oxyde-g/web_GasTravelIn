@@ -1,6 +1,6 @@
 (function () {
   const noticeEl = document.getElementById('globalNotice');
-  const state = { packages: [], bookings: [] };
+  const state = { packages: [], bookings: [], schedules: [], customers: [], logs: [] };
 
   const STATUS_LABEL = {
     menunggu_pembayaran: 'Menunggu',
@@ -20,6 +20,7 @@
     ringkasan: 'Dashboard Operasional',
     paket: 'Kelola Paket Wisata',
     reservasi: 'Reservasi, Pembayaran & Log Audit',
+    jadwal: 'Jadwal Keberangkatan & Pelanggan',
   };
 
   let noticeTimer = null;
@@ -72,7 +73,9 @@
   function renderStats(stats) {
     document.getElementById('kpiPkg').textContent = (stats.total_packages || 0) + ' Paket';
     document.getElementById('kpiBooking').textContent = (stats.total_bookings || 0) + ' Booking';
-    document.getElementById('kpiRevenue').textContent = formatRp(stats.total_revenue);
+    document.getElementById('kpiRevenue').textContent = 'Pendapatan ' + formatRp(stats.total_revenue);
+    document.getElementById('kpiCust').textContent =
+      stats.total_customers == null ? '—' : stats.total_customers + ' Orang';
     document.getElementById('kpiPending').textContent = (stats.pending_bookings || 0) + ' Booking';
   }
 
@@ -107,8 +110,12 @@
     const jadwal = b.schedule_label || b.schedule_id || '-';
     const status = b.status || 'menunggu_pembayaran';
     const badge = STATUS_BADGE[status] || 'badge-neutral';
+    const canCancel = status === 'menunggu_pembayaran' || status === 'dp';
     const action = withAction
-      ? `<td class="text-right"><button type="button" class="btn btn-sm btn-edit-res" data-code="${esc(b.booking_code)}">Edit</button></td>`
+      ? `<td class="text-right"><div class="actions">
+          <button type="button" class="btn btn-sm btn-edit-res" data-code="${esc(b.booking_code)}">Edit</button>
+          ${canCancel ? `<button type="button" class="btn btn-sm btn-danger btn-cancel-res" data-code="${esc(b.booking_code)}">Batalkan</button>` : ''}
+        </div></td>`
       : '';
     return `<tr>
       <td class="tabular"><strong>${esc(b.booking_code)}</strong></td>
@@ -138,20 +145,37 @@
   }
 
   async function muatDashboard() {
-    try {
-      const [stats, pkgRes, bookRes] = await Promise.all([
-        api('/api/admin/stats'),
-        api('/api/packages'),
-        api('/api/admin/bookings'),
-      ]);
-      state.packages = pkgRes.packages || [];
-      state.bookings = bookRes.bookings || [];
-      renderStats(stats);
-      renderPackages();
-      renderBookings();
-    } catch (err) {
-      showNotice(err.message, true);
-    }
+    const urls = {
+      stats: '/api/admin/stats',
+      packages: '/api/packages',
+      bookings: '/api/admin/bookings',
+      schedules: '/api/admin/schedules',
+      customers: '/api/admin/customers',
+      logs: '/api/admin/logs',
+    };
+    const keys = Object.keys(urls);
+    const results = await Promise.allSettled(keys.map((k) => api(urls[k])));
+    const data = {};
+    let firstError = null;
+    results.forEach((r, i) => {
+      if (r.status === 'fulfilled') data[keys[i]] = r.value;
+      else if (!firstError) firstError = r.reason;
+    });
+
+    if (data.packages) state.packages = data.packages.packages || [];
+    if (data.bookings) state.bookings = data.bookings.bookings || [];
+    if (data.schedules) state.schedules = data.schedules.schedules || [];
+    if (data.customers) state.customers = data.customers.customers || [];
+    if (data.logs) state.logs = data.logs.logs || [];
+
+    if (data.stats) renderStats(data.stats);
+    renderPackages();
+    renderBookings();
+    renderSchedules(data.schedules ? true : null);
+    renderCustomers(data.customers ? true : null);
+    renderLogs(data.logs ? true : null);
+    renderSchedPackageOptions();
+    if (firstError) showNotice(firstError.message, true);
   }
 
   // ---------- Kelola Paket ----------
@@ -254,7 +278,23 @@
   const resStatus = document.getElementById('resStatus');
   const resReason = document.getElementById('resReason');
 
-  document.getElementById('bookingBody').addEventListener('click', (event) => {
+  document.getElementById('bookingBody').addEventListener('click', async (event) => {
+    const cancelBtn = event.target.closest('.btn-cancel-res');
+    if (cancelBtn) {
+      const code = cancelBtn.dataset.code;
+      if (!confirm('Batalkan reservasi ' + code + '? Kursi akan dikembalikan.')) return;
+      try {
+        await api('/api/admin/bookings/' + encodeURIComponent(code) + '/status', {
+          method: 'PATCH', body: JSON.stringify({ status: 'batal', alasan: 'Dibatalkan admin' }),
+        });
+        showNotice('Reservasi ' + code + ' dibatalkan.');
+        await muatDashboard();
+      } catch (err) {
+        showNotice(err.message, true);
+      }
+      return;
+    }
+
     const btn = event.target.closest('.btn-edit-res');
     if (!btn) return;
     const booking = state.bookings.find((b) => b.booking_code === btn.dataset.code);
@@ -285,6 +325,143 @@
       });
       showNotice('Perubahan reservasi ' + code + ' disimpan.');
       resForm.reset();
+      await muatDashboard();
+    } catch (err) {
+      showNotice(err.message, true);
+    }
+  });
+
+  // ---------- Log Audit ----------
+  function formatWaktu(value) {
+    if (!value) return '-';
+    const d = new Date(value);
+    return isNaN(d) ? String(value) : d.toLocaleString('id-ID');
+  }
+
+  function renderLogs(available) {
+    const overview = document.getElementById('overviewLogBody');
+    const body = document.getElementById('logBody');
+    if (!available) {
+      overview.innerHTML = '<tr><td colspan="4" class="empty">Log audit belum tersedia di backend.</td></tr>';
+      body.innerHTML = '<tr><td colspan="4" class="empty">Log audit belum tersedia di backend.</td></tr>';
+      return;
+    }
+    if (!state.logs.length) {
+      overview.innerHTML = '<tr><td colspan="4" class="empty">Belum ada aktivitas admin.</td></tr>';
+      body.innerHTML = '<tr><td colspan="4" class="empty">Belum ada aktivitas admin.</td></tr>';
+      return;
+    }
+    const row = (log) => `<tr>
+      <td><strong>${esc(log.target || '-')}</strong></td>
+      <td>${esc(log.aksi || '-')}${log.alasan ? ' • ' + esc(log.alasan) : ''}</td>
+      <td class="tabular">${esc(formatWaktu(log.created_at))}</td>
+      <td><span class="badge badge-neutral">${esc(log.admin_nama || '-')}</span></td>
+    </tr>`;
+    overview.innerHTML = state.logs.slice(0, 3).map(row).join('');
+    body.innerHTML = state.logs.map(row).join('');
+  }
+
+  // ---------- Jadwal Keberangkatan ----------
+  function renderSchedPackageOptions() {
+    const select = document.getElementById('schedPkg');
+    const selected = select.value;
+    select.innerHTML = state.packages.map((p) =>
+      `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('');
+    if (selected && state.packages.some((p) => p.id === selected)) select.value = selected;
+  }
+
+  function renderSchedules(available) {
+    const body = document.getElementById('schedBody');
+    if (!available) {
+      body.innerHTML = '<tr><td colspan="5" class="empty">Fitur jadwal belum tersedia di backend.</td></tr>';
+      return;
+    }
+    if (!state.schedules.length) {
+      body.innerHTML = '<tr><td colspan="5" class="empty">Belum ada jadwal keberangkatan.</td></tr>';
+      return;
+    }
+    body.innerHTML = state.schedules.map((s) => {
+      const total = Number(s.seats_total ?? s.seats_left ?? 0);
+      const left = Number(s.seats_left ?? 0);
+      const filled = s.filled != null ? Number(s.filled) : Math.max(total - left, 0);
+      const status = left > 0
+        ? `<span class="badge ${left <= 3 ? 'badge-amber' : 'badge-teal'}">Sisa ${left} kursi</span>`
+        : '<span class="badge badge-danger">Penuh</span>';
+      return `<tr>
+        <td class="tabular"><strong>${esc(s.label)}</strong></td>
+        <td>${esc(s.package_title || '-')}</td>
+        <td class="tabular">${filled} / ${total} kursi</td>
+        <td>${status}</td>
+        <td class="text-right"><button type="button" class="btn btn-sm btn-danger btn-del-sched"
+          data-package-id="${esc(s.package_id)}" data-schedule-id="${esc(s.schedule_id)}">Tutup</button></td>
+      </tr>`;
+    }).join('');
+  }
+
+  document.getElementById('schedForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const packageId = document.getElementById('schedPkg').value;
+    const label = document.getElementById('schedDate').value.trim();
+    const seatsLeft = Number(document.getElementById('schedCap').value);
+    if (!packageId) return showNotice('Pilih paket wisata terlebih dahulu.', true);
+    if (!label) return showNotice('Tanggal/label jadwal wajib diisi.', true);
+    if (!Number.isInteger(seatsLeft) || seatsLeft < 1) return showNotice('Kapasitas minimal 1.', true);
+    try {
+      await api('/api/admin/packages/' + encodeURIComponent(packageId) + '/schedules', {
+        method: 'POST', body: JSON.stringify({ label, seats_left: seatsLeft }),
+      });
+      showNotice('Jadwal baru ditambahkan.');
+      event.target.reset();
+      await muatDashboard();
+    } catch (err) {
+      showNotice(err.message, true);
+    }
+  });
+
+  document.getElementById('schedBody').addEventListener('click', async (event) => {
+    const btn = event.target.closest('.btn-del-sched');
+    if (!btn) return;
+    if (!confirm('Tutup jadwal ini?')) return;
+    try {
+      await api('/api/admin/packages/' + encodeURIComponent(btn.dataset.packageId) +
+        '/schedules/' + encodeURIComponent(btn.dataset.scheduleId), { method: 'DELETE' });
+      showNotice('Jadwal ditutup.');
+      await muatDashboard();
+    } catch (err) {
+      showNotice(err.message, true);
+    }
+  });
+
+  // ---------- Direktori Pelanggan ----------
+  function renderCustomers(available) {
+    const body = document.getElementById('custBody');
+    document.getElementById('custTitle').textContent =
+      'Direktori Pelanggan' + (available ? ' (' + state.customers.length + ' Orang)' : '');
+    if (!available) {
+      body.innerHTML = '<tr><td colspan="5" class="empty">Fitur pelanggan belum tersedia di backend.</td></tr>';
+      return;
+    }
+    if (!state.customers.length) {
+      body.innerHTML = '<tr><td colspan="5" class="empty">Belum ada pelanggan terdaftar.</td></tr>';
+      return;
+    }
+    body.innerHTML = state.customers.map((c) => `<tr>
+      <td><strong>${esc(c.nama)}</strong></td>
+      <td>${esc(c.email || '-')}</td>
+      <td class="tabular">${esc(c.whatsapp || '-')}</td>
+      <td class="tabular"><strong>${formatRp(c.total_spend)}</strong></td>
+      <td class="text-right"><button type="button" class="btn btn-sm btn-danger btn-del-cust"
+        data-id="${esc(c.id)}">Hapus</button></td>
+    </tr>`).join('');
+  }
+
+  document.getElementById('custBody').addEventListener('click', async (event) => {
+    const btn = event.target.closest('.btn-del-cust');
+    if (!btn) return;
+    if (!confirm('Hapus pelanggan ini? Tindakan ini tidak bisa dibatalkan.')) return;
+    try {
+      await api('/api/admin/customers/' + encodeURIComponent(btn.dataset.id), { method: 'DELETE' });
+      showNotice('Pelanggan dihapus.');
       await muatDashboard();
     } catch (err) {
       showNotice(err.message, true);
