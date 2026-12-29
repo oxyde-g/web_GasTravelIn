@@ -96,97 +96,43 @@
         <div class="section-header">
             <h2 class="section-title">Destinasi Populer</h2>
             <button type="button" class="link-all" id="seeAllBtn">
-                Lihat semua paket ->
+                Lihat semua paket ({{ total_packages }}) ->
             </button>
         </div>
 
-        <div class="cards-grid" id="packageGrid">
-            <!-- Kartu 1 labuan Bajo -->
-             <article class="tour-card"
-             data-dest="labuan bajo ntt"
-             data-duration="3H2M"
-             data-month="januari"
-             data-title="Open Trip Labuan Bajo 3H2M"
-             data-location="Labuan Bajo, NTT"
-             data-price="Rp 2.450.000"
-             data-seats="sisa 3 kursi"
-             data-desc="Sailing kapal phinisi mengunjungi Pulau Padar, Pulau Komodo, Pink Beach, dan Taka Makassar.">
-
-             <div class="card-image">
-                <img src="../static/img/labuan_bajo.jpg" alt="Open Trip Labuan Bajo 3H2M">
-                <span class="seat-badge seat-warn">sisa 3 kursi</span>
-             </div>
-             <div class="card-body">
-                <p class="card-meta">Labuan Bajo, NTT</p>
-                <h3 class="card-title">Open Trip Labuan Bajo 3H2M</h3>
-                <div class="card-footer">
-                    <div>
-                        <span class="price-label">Mulai dari</span>
-                        <p class="price-value">Rp 2.450.000</p>
+       <div class="cards-grid" id="packageGrid">
+            {% for p in packages %}
+                <article
+                    class="tour-card {% if loop.index > 3 %}extra-card{% endif %}"
+                    data-dest="{{ p.dest_keywords }}"
+                    data-duration="{{ p.duration }}"
+                    data-month="{{ p.month }}"
+                    data-title="{{ p.title }}"
+                    data-location="{{ p.location }} • {{ p.duration }}"
+                    data-price="Rp {{ '{:,.0f}'.format(p.price).replace(',', '.') }}"
+                    data-seats="Sisa {{ p.seats }} kursi"
+                    data-desc="{{ p.description }}"
+                >
+                    <div class="card-image">
+                    <img src="{{ url_for('static', filename='img/' ~ p.image) }}" alt="{{ p.title }}" />
+                    <span class="seat-badge {% if p.seats <= 3 %}seat-warn{% else %}seat-ok{% endif %}">
+                        Sisa {{ p.seats }} kursi
+                    </span>
                     </div>
-                    <button type="button" class="btn-detail">Detail paket -> </button>
-                </div>
-
-
-             </div>
-            
-            </article>
-
-            <!--Raja Ampat-->
-            <article class="tour-card"
-            data-dest="raja ampat papua barat"
-            data-duration="4H3M"
-            data-month="februari"
-            data-title="Open Trip Raja Ampat 4H3M"
-            data-location="Raja Ampat, Papua Barat"
-            data-price="Rp 5.750.000"
-            data-seats="sisa 5 kursi"
-            data-desc="Menjelajahi Piaynemo, Telaga Bintang, Wayag, dan snorkeling di spot terumbu karang terbaik dunia">
-
-            <div class="card-image">
-                <img src="../static/img/raja_ampat.jpg" alt="Open Trip Raja Ampat 4H3M">
-                <span class="seat-badge seat-warn">sisa 5 kursi</span>
-             </div>
-             <div class="card-body">
-                <p class="card-meta">Raja Ampat, Papua Barat</p>
-                <h3 class="card-title">Ekspedisi Trip Raja Ampat 4H3M</h3>
-                <div class="card-footer">
-                    <div>
+                    <div class="card-body">
+                    <p class="card-meta">{{ p.location }} • {{ p.duration }}</p>
+                    <h3 class="card-title">{{ p.title }}</h3>
+                    <div class="card-footer">
+                        <div>
                         <span class="price-label">Mulai dari</span>
-                        <p class="price-value">Rp 5.750.000</p>
+                        <p class="price-value">Rp {{ '{:,.0f}'.format(p.price).replace(',', '.') }}</p>
+                        </div>
+                        <button type="button" class="btn-detail">Detail paket →</button>
                     </div>
-                    <button type="button" class="btn-detail">Detail paket -> </button>
-                </div>
-            </div>
-        
-        </article>
-
-        <!-- Nusa Penida--> 
-         <article class="tour-card"
-         data-dest="nusa penida bali"
-         data-duration="2H1M"
-         data-month="maret"
-         data-title="Open Trip Nusa Penida 2H1M"
-         data-location="Nusa Penida, Bali"
-         data-price="Rp 1.250.000"
-         data-seats="sisa 2 kursi"
-         data-desc="Paket lengkap Kelingking Beach, Angel's Billabong, Broken Beach, dan Crystal Bay termasuk fast boat PP">
-         <div class="card-image">
-            <img src="../static/img/nusa_penida.jpg" alt="Open Trip Nusa Penida 2H1M">
-            <span class="seat-badge seat-warn">sisa 2 kursi</span>
-         </div>
-         <div class="card-body">
-            <p class="card-meta">Nusa Penida, Bali</p>
-            <h3 class="card-title">Open Trip Nusa Penida 2H1M</h3>
-            <div class="card-footer">
-                <div>
-                    <span class="price-label">Mulai dari</span>
-                    <p class="price-value">Rp 1.250.000</p>
-                </div>
-                <button type="button" class="btn-detail">Detail paket -> </button>
-            </div>
-         </div>
-        </article>
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
          
         </div>
         <p id="emptyMsg" class="empty-msg" hidden> Paket yang kamu cari belum ditemukan. Coba ubah kata kunci atau klik "Lihat Semua Paket -> </p>
