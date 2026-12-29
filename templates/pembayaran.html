@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pembayaran - GasTravelIn</title>
+    <link rel="stylesheet" href="../static/css/pembayaran.css"?>
+</head>
+<body>
+    <header class="navbar">
+    <div class="container nav-inner">
+      <a href="/dashboard" class="brand">
+        <span class="brand-icon">GT</span>
+        <span>GasTravelIn</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Navigasi utama">
+        <a href="/dashboard">Beranda</a>
+        <a href="/dashboard#katalog">Katalog Paket</a>
+      </nav>
+
+      <!-- Akun user seperti homepage, BUKAN Admin Panel -->
+      <div class="nav-actions">
+        <span class="user-pill">
+          <span class="avatar-circle">{{ ((nama_user or nama or 'Traveler')[:2])|upper }}</span>
+          <span>{{ nama_user or nama or 'Traveler' }}</span>
+        </span>
+        <a href="/logout" class="link-logout">Keluar</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main"
+    id="paymentRoot"
+    data-booking-code="{{ booking.booking_code }}"
+    data-total-price="{{ booking.total_price }}"
+    data-amount-paid="{{ booking.payment.amount_paid or 0 }}"
+    data-service-fee="{{ booking.service_fee or 0 }}"
+    data-status="{{ booking.status }}">
+
+    <section>
+      <div class="top-status">
+        <div>
+          <span class="sub">Kode Booking</span>
+          <h1 class="mono tabular">{{ booking.booking_code }}</h1>
+        </div>
+        <span class="badge badge-{{ booking.status }}">
+          {% if booking.status == 'menunggu_pembayaran' %}Menunggu Pembayaran
+          {% elif booking.status == 'dp' %}Dibayar DP 30%
+          {% elif booking.status == 'lunas' %}Lunas
+          {% elif booking.status == 'sudah_berangkat' %}Sudah Berangkat
+          {% else %}Dibatalkan{% endif %}
+        </span>
+      </div>
+
+      {% if booking.status in ['menunggu_pembayaran', 'dp'] %}
+      <div class="banner" style="margin-top:14px;">
+        <span>Selesaikan pembayaran sebelum <strong>{{ booking.deadline or 'batas waktu yang ditentukan' }}</strong></span>
+        <span class="mono tabular countdown" id="countdown">--:--:--</span>
+      </div>
+      {% endif %}
+    </section>
+
+    <div class="layout">
+      <section class="card">
+        <div>
+          <h2 class="card-title">Pilih Opsi Pembayaran</h2>
+          <p class="sub">Simulasi pembayaran instan tanpa unggah bukti transfer.</p>
+        </div>
+
+        <label class="pay-option selected" id="optFull">
+          <input type="radio" name="pay_opt" value="full" checked>
+          <div style="flex:1;">
+            <div class="row-between">
+              <strong>Bayar Lunas</strong>
+              <strong class="tabular text-primary" id="fullPrice">Rp {{ "{:,.0f}".format(booking.total_price - (booking.payment.amount_paid or 0))|replace(',', '.') }}</strong>
+            </div>
+            <div class="sub">Status reservasi langsung menjadi Lunas.</div>
+          </div>
+        </label>
+
+        <label class="pay-option" id="optPartial">
+          <input type="radio" name="pay_opt" value="partial"
+            {% if booking.status == 'dp' or booking.status == 'lunas' or booking.status == 'batal' or booking.status == 'sudah_berangkat' %}disabled{% endif %}>
+          <div style="flex:1;">
+            <strong>Cicil / Bayar Sebagian</strong>
+            <div class="sub">Sisa tagihan dapat dilunasi sebelum batas waktu.</div>
+            <input type="text" id="partialInput" placeholder="Masukkan nominal, misal Rp 1.500.000" inputmode="numeric">
+          </div>
+        </label>
+
+        <div class="action-col">
+          <button type="button" id="payFullBtn" class="btn-primary"
+            {% if booking.status in ['lunas', 'sudah_berangkat', 'batal'] %}disabled{% endif %}>
+            Konfirmasi Pembayaran Lunas (Rp {{ "{:,.0f}".format(booking.total_price - (booking.payment.amount_paid or 0))|replace(',', '.') }})
+          </button>
+
+          <button type="button" id="payDpBtn" class="btn-outline-primary"
+            {% if booking.status != 'menunggu_pembayaran' %}disabled{% endif %}>
+            Simulasi Bayar DP 30% (Rp {{ "{:,.0f}".format((booking.total_price * 30 // 100))|replace(',', '.') }}) →
+          </button>
+
+          <button type="button" id="cancelBtn" class="btn-danger-ghost"
+            {% if booking.status not in ['menunggu_pembayaran', 'dp'] %}disabled{% endif %}>
+            Batalkan Reservasi
+          </button>
+        </div>
+
+        <p id="paymentError" class="form-error" hidden></p>
+        <p class="sub">Ini simulasi pembayaran — tidak ada uang sungguhan yang ditransfer.</p>
+      </section>
+
+      <aside class="aside-col">
+        <div class="card">
+          <h2 class="card-title-sm">Ringkasan Reservasi</h2>
+          <div class="summary-pkg">
+            <img src="{{ url_for('static', filename='img/' ~ (booking.package_image if booking.package_image is defined and booking.package_image else 'labuan_bajo.jpg')) }}" alt="{{ booking.package_title }}">
+            <div>
+              <strong>{{ booking.package_title }}</strong>
+              <div class="sub tabular">{{ booking.schedule_label }}</div>
+              <div class="summary-pax tabular">{{ booking.participant_count }} Peserta</div>
+            </div>
+          </div>
+
+          <div class="row-between">
+            <span class="sub tabular">Rp {{ "{:,.0f}".format(booking.price_per_person)|replace(',', '.') }} × {{ booking.participant_count }} peserta</span>
+            <strong class="tabular">Rp {{ "{:,.0f}".format(booking.total_price)|replace(',', '.') }}</strong>
+          </div>
+          <div class="row-between">
+            <span class="sub">Biaya layanan</span>
+            <strong class="tabular">Rp {{ "{:,.0f}".format(booking.service_fee or 0)|replace(',', '.') }}</strong>
+          </div>
+          <div class="row-between">
+            <span class="sub">Sudah dibayar</span>
+            <strong class="tabular" id="paidRow">Rp {{ "{:,.0f}".format(booking.payment.amount_paid or 0)|replace(',', '.') }}</strong>
+          </div>
+          <div class="row-between total-row">
+            <strong>Sisa tagihan</strong>
+            <strong class="tabular total-value" id="remainingRow">Rp {{ "{:,.0f}".format(booking.total_price - (booking.payment.amount_paid or 0))|replace(',', '.') }}</strong>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title-sm">Daftar Peserta ({{ booking.participant_count }} Orang)</h2>
+          <div class="participant-list">
+            {% for p in booking.participants %}
+              <div class="row-between">
+                <span>{{ loop.index }}. {{ p.nama }}</span>
+                {% if loop.first %}
+                  <span class="sub">Ketua Rombongan</span>
+                {% else %}
+                  <span class="sub">Peserta</span>
+                {% endif %}
+              </div>
+            {% else %}
+              <div class="sub">Belum ada data peserta.</div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title-sm">Riwayat Pembayaran</h2>
+          {% if booking.payment_history %}
+            <div class="history-list">
+              {% for h in booking.payment_history %}
+                <div class="row-between">
+                  <span>
+                    <strong>
+                      {% if h.type == 'dp' %}DP 30%
+                      {% elif h.type == 'pelunasan' %}Pelunasan
+                      {% else %}Lunas{% endif %}
+                    </strong>
+                    <span class="sub tabular">{{ h.paid_at }}</span>
+                  </span>
+                  <strong class="tabular">Rp {{ "{:,.0f}".format(h.amount)|replace(',', '.') }}</strong>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="sub">Belum ada pembayaran tercatat untuk reservasi ini.</div>
+          {% endif %}
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>© 2026 GasTravelIn</span>
+      <span>Simulasi Pembayaran</span>
+    </div>
+  </footer>
+
+  <script src="../static/js/pembayaran.js"></script>
+    
+</body>
+</html>
