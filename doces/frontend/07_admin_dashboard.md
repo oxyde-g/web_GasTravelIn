@@ -7,7 +7,9 @@
 **Kontrak lengkap:** [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md) bagian 7  
 **Ringkasan desain:** [`../DESIGN_STITCH.md`](../DESIGN_STITCH.md) bagian 7
 
-> Dokumen ini disesuaikan dengan desain Stitch. Bedanya dengan file Stitch: brand **NusaTrip → GasTravelIn**, akun admin diambil dari **session Flask** (bukan `localStorage`), dan semua data (statistik, paket, booking) diambil dari MongoDB lewat API `/api/admin/*` dan `/api/packages` (bukan data hardcode).
+> Dokumen ini disesuaikan dengan desain Stitch. Bedanya dengan file Stitch: brand **NusaTrip → GasTravelIn**, akun admin diambil dari **session Flask** (bukan `localStorage`), dan semua data (statistik, paket, booking, jadwal, pelanggan, log) diambil dari MongoDB lewat API `/api/admin/*` dan `/api/packages` (bukan data hardcode).
+>
+> **Catatan nama file:** target nama file frontend adalah `templates/admin.html`, `static/css/admin.css`, `static/js/admin.js` (sesuai `render_template("admin.html")` di `app.py` dan `backend/06_admin_dashboard.md`). Kalau di repo masih ada `admin_dashboard.html/css/js`, rename ke nama target itu lalu update `url_for()` di template — jangan ubah `app.py`.
 
 ## Yang dipelajari
 - Menyusun UI dashboard dari data JSON (`fetch` beberapa endpoint sekaligus dengan `Promise.all`).
@@ -31,8 +33,11 @@
 | Harga di form | Teks `2.450.000` | Teks, tapi diubah ke angka (`2450000`) sebelum dikirim |
 | Hapus reservasi | Hapus baris + log | Tidak ada `DELETE` booking → ubah status ke `batal` (kursi otomatis kembali) |
 | Edit nama pemesan | Bisa | Readonly di MVP; `PATCH` hanya mengubah `status` (dan `alasan`) |
-| Log audit | Tabel log hardcode | Opsional; belum ada endpoint di kontrak MVP → sembunyikan dulu |
-| Tab Jadwal & Pelanggan | Ada isi | Opsional; belum ada endpoint di kontrak MVP → jangan dimasukkan dulu |
+| Log audit | Tabel log hardcode | Dari `GET /api/admin/logs`; kalau endpoint belum siap, tampilkan empty state / sembunyikan tabelnya |
+| Tab Jadwal & Pelanggan | Ada isi (form jadwal + tabel jadwal + direktori pelanggan) | **Wajib ada sebagai tab ke-4**, datanya dari `/api/admin/schedules` dan `/api/admin/customers` |
+| Hapus reservasi | Hapus baris | Tombol **Batalkan** → `PATCH` status `batal` (kursi kembali); tidak ada `DELETE` booking |
+| Hapus pelanggan | Hapus baris | `DELETE /api/admin/customers/<id>` (konfirmasi dulu; ditolak `409` kalau masih punya booking aktif) |
+| KPI Ringkasan | Paket, Reservasi, Pelanggan, Log Audit | Paket, Booking (note pendapatan), Pelanggan, Menunggu Pembayaran |
 | Pesan feedback | `showNotice()` | `showNotice()` dari response API (`data.message`) |
 
 ## 2. Data dari Server (Jinja)
@@ -45,13 +50,21 @@ Data lain (statistik, paket, booking) **tidak dikirim lewat Jinja**, tapi di-`fe
 
 | Aksi | Endpoint | Response penting |
 | :--- | :--- | :--- |
-| Load statistik | `GET /api/admin/stats` | `{ total_packages, total_bookings, total_revenue, pending_bookings }` |
+| Load statistik | `GET /api/admin/stats` | `{ total_packages, total_bookings, total_revenue, pending_bookings, total_customers, total_logs }` |
 | Load daftar paket | `GET /api/packages` | `{ total, packages: [{ id, title, location, duration, month, price, seats, image, is_popular, ... }] }` |
 | Load booking | `GET /api/admin/bookings` | `{ total, bookings: [{ booking_code, package_id, package_title, schedule_id, schedule_label, participants, participant_count, total_price, status, payment, ... }] }` |
 | Tambah paket | `POST /api/admin/packages` | body JSON paket → `201 { message, id }` |
 | Edit paket | `PUT /api/admin/packages/<id>` | body JSON field yang diubah → `200 { message }` |
 | Hapus paket | `DELETE /api/admin/packages/<id>` | `200 { message }` |
 | Ubah status booking | `PATCH /api/admin/bookings/<booking_code>/status` | body `{ status, alasan? }` → `200 { message, status }` |
+| Load semua jadwal | `GET /api/admin/schedules` | `{ total, schedules: [{ package_id, package_title, schedule_id, label, seats_total, seats_left, filled }] }` |
+| Tambah jadwal | `POST /api/admin/packages/<id>/schedules` | body `{ label, seats_left }` → `201 { message, schedule_id }` |
+| Tutup/hapus jadwal | `DELETE /api/admin/packages/<id>/schedules/<schedule_id>` | `200 { message }` (ditolak `409` kalau dipakai booking aktif) |
+| Load pelanggan | `GET /api/admin/customers` | `{ total, customers: [{ id, nama, email, whatsapp, total_spend }] }` |
+| Hapus pelanggan | `DELETE /api/admin/customers/<id>` | `200 { message }` (ditolak `409` kalau masih punya booking aktif) |
+| Load log audit | `GET /api/admin/logs` | `{ total, logs: [{ admin_nama, aksi, target, alasan, created_at }] }` |
+
+**Aturan graceful degradation:** endpoint jadwal/pelanggan/log boleh belum siap di backend. Pakai `Promise.allSettled` untuk load awal; kalau endpoint opsional gagal (`404`), tab/tabel terkait tetap tampil dengan empty state dan pesan "Fitur belum tersedia di backend" — **jangan** sampai tabel paket & reservasi ikut kosong.
 
 Nilai `status` booking yang valid: `menunggu_pembayaran`, `dp`, `lunas`, `sudah_berangkat`, `batal`.  
 Semua error API berformat `{ "message": "..." }` — tampilkan pesannya di `#globalNotice`.
@@ -60,21 +73,25 @@ Semua error API berformat `{ "message": "..." }` — tampilkan pesannya di `#glo
 
 1. **Sidebar kiri (240px)**:
    - Brand: ikon `GT` + **GasTravelIn** + tag kecil `Admin Panel`.
-   - Menu tab: **Dashboard Ringkas**, **Kelola Paket**, **Reservasi & Log** (tab **Jadwal & Pelanggan** opsional, belum ada endpoint di kontrak MVP).
+   - Menu tab (4 tab): **Dashboard Ringkas**, **Kelola Paket**, **Reservasi & Log**, **Jadwal & Pelanggan**.
    - Bawah: kotak admin (avatar inisial + nama + role), tombol **Keluar & Login Ulang** (`/logout`), link **← Kembali ke Beranda** (`/dashboard`).
 2. **Topbar**: judul tab aktif (berubah saat pindah tab) + pill `Sesi: <nama> (Admin)`.
-3. **Konten**: banner notice `#globalNotice` (sukses/error dari API), lalu 3 panel tab:
+3. **Konten**: banner notice `#globalNotice` (sukses/error dari API), lalu 4 panel tab:
    - **Tab 1 — Dashboard Ringkas**:
-     - 4 kartu KPI: **Total Paket**, **Total Booking**, **Total Pendapatan**, **Menunggu Pembayaran**.
-       *(Di Stitch labelnya Total Paket Aktif, Reservasi Aktif, Total Pelanggan, Catatan Log Audit; untuk MVP pakai 4 angka dari `/api/admin/stats`. Kalau mau label persis Stitch, tambah field pendukung di backend dulu.)*
+     - 4 kartu KPI: **Total Paket** (`total_packages`), **Total Booking** (`total_bookings`, catatan kecil menampilkan `formatRp(total_revenue)`), **Total Pelanggan** (`total_customers`), **Menunggu Pembayaran** (`pending_bookings`). Kalau field pelanggan belum ada di response, tampilkan `—`.
      - Tabel **Reservasi Terbaru**: 3 booking teratas — kolom Kode, Pemesan, Paket, Jadwal, Total, Status. Tombol **Kelola Reservasi →** pindah ke tab Reservasi.
+     - Tabel **Log Aktivitas Admin Terbaru** (`#overviewLogBody`): 3 log terbaru — kolom Data, Aksi & Alasan, Tanggal & Waktu, Admin. Tombol **Lihat Semua Log →** pindah ke tab Reservasi.
    - **Tab 2 — Kelola Paket**:
      - Form **Tambah / Edit Paket Wisata**: Nama Paket, Destinasi, Durasi (`2H1M` / `3H2M` / `4H3M`), Harga / Orang, **Bulan**, **Kapasitas Kursi** + tombol Reset / Simpan Paket. Ada input hidden `pkgEditId` untuk mode edit.
      - Tabel **Daftar Paket Wisata**: Nama, Destinasi, Durasi, Harga, Status, Aksi **Edit** / **Hapus**.
    - **Tab 3 — Reservasi & Log**:
      - Form **Edit Data Reservasi & Status Pembayaran**: Kode Booking (readonly), Nama Pemesan (readonly), Status (`Menunggu` / `DP 30%` / `Lunas` / `Sudah Berangkat` / `Batal`), Alasan Perubahan (opsional), tombol **Simpan & Catat Log**.
-     - Tabel **Daftar Reservasi**: Kode, Pemesan, Paket, Jadwal, Total, Status, Aksi **Edit** (mengisi form di atas).
-     - Tabel Log Audit opsional — sembunyikan dulu kalau belum ada endpoint log.
+     - Tabel **Daftar Reservasi**: Kode, Pemesan, Paket, Jadwal, Total, Status, Aksi **Edit** + **Batalkan** (PATCH status `batal`).
+     - Tabel **Log Penghapusan & Perubahan** (`#logBody`): Data, Aksi & Alasan, Tanggal & Waktu, Admin Penanggung Jawab.
+   - **Tab 4 — Jadwal & Pelanggan**:
+     - Form **Tambah Jadwal Keberangkatan** (`#schedForm`): pilih Paket (`#schedPkg`, diisi dari `state.packages`), Tanggal/label (`#schedDate`), Kapasitas (`#schedCap`, min 1) + tombol **+ Tambah Jadwal**.
+     - Tabel **Jadwal Keberangkatan Aktif** (`#schedBody`): Tanggal, Paket, Terisi/Kapasitas, Status (`Sisa N kursi` / `Penuh`), Aksi **Tutup** (`.btn-del-sched`).
+     - Tabel **Direktori Pelanggan** (`#custBody`): Nama, Email, WhatsApp, Total Belanja, Aksi **Hapus** (`.btn-del-cust`).
 
 ### Design token Stitch
 
@@ -108,6 +125,7 @@ Semua error API berformat `{ "message": "..." }` — tampilkan pesannya di `#glo
           <button type="button" class="nav-btn active" data-tab="ringkasan">Dashboard Ringkas</button>
           <button type="button" class="nav-btn" data-tab="paket">Kelola Paket</button>
           <button type="button" class="nav-btn" data-tab="reservasi">Reservasi &amp; Log</button>
+          <button type="button" class="nav-btn" data-tab="jadwal">Jadwal &amp; Pelanggan</button>
         </nav>
       </div>
 
@@ -146,12 +164,12 @@ Semua error API berformat `{ "message": "..." }` — tampilkan pesannya di `#glo
             <div class="card">
               <span class="kpi-label">Total Booking</span>
               <span class="kpi-value tabular" id="kpiBooking">—</span>
-              <span class="kpi-note">Semua reservasi</span>
+              <span class="kpi-note" id="kpiRevenue">—</span>
             </div>
             <div class="card">
-              <span class="kpi-label">Total Pendapatan</span>
-              <span class="kpi-value tabular" id="kpiRevenue">—</span>
-              <span class="kpi-note">Dari booking tidak batal</span>
+              <span class="kpi-label">Total Pelanggan</span>
+              <span class="kpi-value tabular" id="kpiCust">—</span>
+              <span class="kpi-note">Terdata di sistem</span>
             </div>
             <div class="card">
               <span class="kpi-label">Menunggu Pembayaran</span>
@@ -174,6 +192,24 @@ Semua error API berformat `{ "message": "..." }` — tampilkan pesannya di `#glo
                   <tr><th>Kode</th><th>Pemesan</th><th>Paket</th><th>Jadwal</th><th>Total</th><th>Status</th></tr>
                 </thead>
                 <tbody id="overviewBookingBody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="section-col">
+            <div class="section-head">
+              <div>
+                <h2 class="section-title">Log Aktivitas Admin Terbaru</h2>
+                <p class="section-sub">Setiap edit atau hapus data langsung tercatat di sini.</p>
+              </div>
+              <button type="button" class="btn btn-sm js-go-tab" data-tab="reservasi">Lihat Semua Log →</button>
+            </div>
+            <div class="table-box">
+              <table>
+                <thead>
+                  <tr><th>Data</th><th>Aksi &amp; Alasan</th><th>Tanggal &amp; Waktu</th><th>Admin</th></tr>
+                </thead>
+                <tbody id="overviewLogBody"></tbody>
               </table>
             </div>
           </section>
@@ -266,6 +302,62 @@ Semua error API berformat `{ "message": "..." }` — tampilkan pesannya di `#glo
                   <tr><th>Kode</th><th>Pemesan</th><th>Paket</th><th>Jadwal</th><th>Total</th><th>Status</th><th class="text-right">Aksi</th></tr>
                 </thead>
                 <tbody id="bookingBody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="section-col">
+            <h2 class="section-title">Log Penghapusan &amp; Perubahan</h2>
+            <div class="table-box">
+              <table>
+                <thead>
+                  <tr><th>Data</th><th>Aksi &amp; Alasan</th><th>Tanggal &amp; Waktu</th><th>Admin Penanggung Jawab</th></tr>
+                </thead>
+                <tbody id="logBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- TAB 4: JADWAL & PELANGGAN -->
+        <div id="tab-jadwal" class="tab-panel">
+          <section class="card">
+            <h2 class="section-title" style="margin-bottom:4px;">Tambah Jadwal Keberangkatan</h2>
+            <p class="section-sub" style="margin-bottom:14px;">Atur tanggal keberangkatan dan kuota kursi paket wisata.</p>
+            <form id="schedForm" class="form-grid">
+              <label class="field">Paket Wisata
+                <select id="schedPkg"></select>
+              </label>
+              <label class="field">Tanggal / Label
+                <input id="schedDate" type="text" placeholder="Contoh: 17 Des – 19 Des 2026" required>
+              </label>
+              <label class="field">Kapasitas
+                <input id="schedCap" type="number" min="1" value="12" required>
+              </label>
+              <button type="submit" class="btn btn-primary">+ Tambah Jadwal</button>
+            </form>
+          </section>
+
+          <section class="section-col">
+            <h2 class="section-title" id="schedListTitle">Jadwal Keberangkatan Aktif</h2>
+            <div class="table-box">
+              <table>
+                <thead>
+                  <tr><th>Tanggal</th><th>Paket</th><th>Terisi / Kapasitas</th><th>Status</th><th class="text-right">Aksi</th></tr>
+                </thead>
+                <tbody id="schedBody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="section-col">
+            <h2 class="section-title" id="custTitle">Direktori Pelanggan</h2>
+            <div class="table-box">
+              <table>
+                <thead>
+                  <tr><th>Nama</th><th>Email</th><th>WhatsApp</th><th>Total Belanja</th><th class="text-right">Aksi</th></tr>
+                </thead>
+                <tbody id="custBody"></tbody>
               </table>
             </div>
           </section>
@@ -409,6 +501,8 @@ tr:last-child td { border-bottom: none; }
 .text-right { text-align: right; }
 .actions { display: inline-flex; gap: 6px; justify-content: flex-end; }
 .empty { text-align: center; color: var(--text-muted); padding: 18px; }
+.hide { display: none !important; }
+.muted { color: var(--text-muted); font-size: 12px; }
 
 .badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .badge-teal { background: var(--primary-soft); color: var(--primary-soft-text); }
@@ -441,15 +535,16 @@ tr:last-child td { border-bottom: none; }
 
 ## 6. Alur JavaScript (`static/js/admin.js`)
 
-1. **State & helper**: simpan `packages = []`, `bookings = []`; buat `formatRp()`, `esc()` (escape HTML untuk data dari DB), `showNotice()` (tampil 3 detik, warna merah kalau error), dan `api(url, options)` yang membungkus `fetch` + parsing JSON + melempar `Error(data.message)` saat `!response.ok`.
-2. **Tab navigation**: klik `.nav-btn` / `.js-go-tab` → toggle class `.active` pada tombol dan panel `#tab-<nama>`, ganti `#topbarTitle` sesuai judul tab.
-3. **`muatDashboard()`**: `Promise.all([fetch('/api/admin/stats'), fetch('/api/packages'), fetch('/api/admin/bookings')])` → simpan package & booking ke state, lalu render semuanya. Kalau gagal, tampilkan pesan error di `#globalNotice`.
-4. **`renderStats(stats)`**: isi 4 KPI (`total_packages`, `total_bookings`, `formatRp(total_revenue)`, `pending_bookings`).
+1. **State & helper**: simpan `packages = []`, `bookings = []`, `schedules = []`, `customers = []`, `logs = []`; buat `formatRp()`, `esc()` (escape HTML untuk data dari DB), `showNotice()` (tampil 3 detik, warna merah kalau error), dan `api(url, options)` yang membungkus `fetch` + parsing JSON + melempar `Error(data.message)` saat `!response.ok`.
+2. **Tab navigation**: klik `.nav-btn` / `.js-go-tab` → toggle class `.active` pada tombol dan panel `#tab-<nama>`, ganti `#topbarTitle` sesuai judul tab. `TAB_TITLES` wajib punya `jadwal: 'Jadwal Keberangkatan & Pelanggan'`.
+3. **`muatDashboard()`**: pakai `Promise.allSettled` untuk 6 request: `/api/admin/stats`, `/api/packages`, `/api/admin/bookings`, `/api/admin/schedules`, `/api/admin/customers`, `/api/admin/logs`. Simpan hasil yang sukses ke state; request opsional yang gagal (`404`) ditangani per-section dengan empty state, jangan menggagalkan render paket/booking. Tampilkan satu notice error kalau ada yang gagal.
+4. **`renderStats(stats)`**: isi 4 KPI — `total_packages`, `total_bookings` (note `#kpiRevenue` = `formatRp(total_revenue)`), `total_customers`, `pending_bookings`. Pakai fallback `—` kalau field tidak ada.
 5. **`renderPackages()`**: isi `#pkgBody` dari state. Tiap baris punya tombol Edit & Hapus dengan `data-id`. Status badge: `Populer` kalau `is_popular`, selain itu `Aktif`.
 6. **`renderBookings()`**: isi `#bookingBody` dan 3 baris pertama ke `#overviewBookingBody`. Pemesan = `participants[0].nama`; nama paket pakai `booking.package_title` (atau lookup `state.packages` lewat `package_id`); jadwal pakai `booking.schedule_label` (atau `schedule_id`). Badge status:
    - `menunggu_pembayaran`, `dp` → `badge-amber`
    - `lunas`, `sudah_berangkat` → `badge-teal`
    - `batal` → `badge-danger`
+   - Tombol Edit + **Batalkan** (`.btn-cancel-res`) untuk status yang masih bisa dibatalkan (`menunggu_pembayaran`, `dp`); klik Batalkan → konfirmasi → `PATCH /api/admin/bookings/<code>/status` `{ status: "batal" }`.
 7. **Form paket (`#pkgForm`)**:
    - Harga dari input teks `2.450.000` dibersihkan dulu: `Number(value.replace(/[^\d]/g, ''))` → kirim angka `2450000`.
    - Kalau `#pkgEditId` kosong → `POST /api/admin/packages`; kalau ada isinya → `PUT /api/admin/packages/<id>`.
@@ -460,14 +555,17 @@ tr:last-child td { border-bottom: none; }
 8. **Form reservasi (`#resForm`)**:
    - Tombol Edit di tabel booking mengisi `#resCode`, `#resName`, `#resStatus` dari booking terpilih.
    - Submit → `PATCH /api/admin/bookings/<code>/status` body `{ status, alasan }` (kirim `alasan` hanya kalau diisi) → refresh semua data (karena status `batal` mengembalikan kursi dan memengaruhi stats).
-9. **Semua request**: disable tombol submit saat proses (opsional tapi disarankan), tangani error jaringan (`catch`) dengan pesan di notice.
+9. **Jadwal (`#schedForm`, `#schedBody`)**: lihat bagian 6.1.
+10. **Pelanggan (`#custBody`)**: lihat bagian 6.1.
+11. **Log audit (`#overviewLogBody`, `#logBody`)**: lihat bagian 6.1.
+12. **Semua request**: disable tombol submit saat proses, tangani error jaringan (`catch`) dengan pesan di notice, dan konfirmasi (`confirm`) sebelum aksi hapus/tutup/batal.
 
 Contoh inti JS:
 
 ```js
 (function () {
   const noticeEl = document.getElementById('globalNotice');
-  const state = { packages: [], bookings: [] };
+  const state = { packages: [], bookings: [], schedules: [], customers: [], logs: [] };
 
   const STATUS_LABEL = {
     menunggu_pembayaran: 'Menunggu',
@@ -487,6 +585,7 @@ Contoh inti JS:
     ringkasan: 'Dashboard Operasional',
     paket: 'Kelola Paket Wisata',
     reservasi: 'Reservasi, Pembayaran & Log Audit',
+    jadwal: 'Jadwal Keberangkatan & Pelanggan',
   };
 
   let noticeTimer = null;
@@ -539,7 +638,9 @@ Contoh inti JS:
   function renderStats(stats) {
     document.getElementById('kpiPkg').textContent = (stats.total_packages || 0) + ' Paket';
     document.getElementById('kpiBooking').textContent = (stats.total_bookings || 0) + ' Booking';
-    document.getElementById('kpiRevenue').textContent = formatRp(stats.total_revenue);
+    document.getElementById('kpiRevenue').textContent = 'Pendapatan ' + formatRp(stats.total_revenue);
+    document.getElementById('kpiCust').textContent =
+      stats.total_customers == null ? '—' : stats.total_customers + ' Orang';
     document.getElementById('kpiPending').textContent = (stats.pending_bookings || 0) + ' Booking';
   }
 
@@ -574,8 +675,12 @@ Contoh inti JS:
     const jadwal = b.schedule_label || b.schedule_id || '-';
     const status = b.status || 'menunggu_pembayaran';
     const badge = STATUS_BADGE[status] || 'badge-neutral';
+    const canCancel = status === 'menunggu_pembayaran' || status === 'dp';
     const action = withAction
-      ? `<td class="text-right"><button type="button" class="btn btn-sm btn-edit-res" data-code="${esc(b.booking_code)}">Edit</button></td>`
+      ? `<td class="text-right"><div class="actions">
+          <button type="button" class="btn btn-sm btn-edit-res" data-code="${esc(b.booking_code)}">Edit</button>
+          ${canCancel ? `<button type="button" class="btn btn-sm btn-danger btn-cancel-res" data-code="${esc(b.booking_code)}">Batalkan</button>` : ''}
+        </div></td>`
       : '';
     return `<tr>
       <td class="tabular"><strong>${esc(b.booking_code)}</strong></td>
@@ -605,20 +710,37 @@ Contoh inti JS:
   }
 
   async function muatDashboard() {
-    try {
-      const [stats, pkgRes, bookRes] = await Promise.all([
-        api('/api/admin/stats'),
-        api('/api/packages'),
-        api('/api/admin/bookings'),
-      ]);
-      state.packages = pkgRes.packages || [];
-      state.bookings = bookRes.bookings || [];
-      renderStats(stats);
-      renderPackages();
-      renderBookings();
-    } catch (err) {
-      showNotice(err.message, true);
-    }
+    const urls = {
+      stats: '/api/admin/stats',
+      packages: '/api/packages',
+      bookings: '/api/admin/bookings',
+      schedules: '/api/admin/schedules',
+      customers: '/api/admin/customers',
+      logs: '/api/admin/logs',
+    };
+    const keys = Object.keys(urls);
+    const results = await Promise.allSettled(keys.map((k) => api(urls[k])));
+    const data = {};
+    let firstError = null;
+    results.forEach((r, i) => {
+      if (r.status === 'fulfilled') data[keys[i]] = r.value;
+      else if (!firstError) firstError = r.reason;
+    });
+
+    if (data.packages) state.packages = data.packages.packages || [];
+    if (data.bookings) state.bookings = data.bookings.bookings || [];
+    if (data.schedules) state.schedules = data.schedules.schedules || [];
+    if (data.customers) state.customers = data.customers.customers || [];
+    if (data.logs) state.logs = data.logs.logs || [];
+
+    if (data.stats) renderStats(data.stats);
+    renderPackages();
+    renderBookings();
+    renderSchedules(data.schedules ? true : null);
+    renderCustomers(data.customers ? true : null);
+    renderLogs(data.logs ? true : null);
+    renderSchedPackageOptions();
+    if (firstError) showNotice(firstError.message, true);
   }
 
   // ---------- Kelola Paket ----------
@@ -721,7 +843,23 @@ Contoh inti JS:
   const resStatus = document.getElementById('resStatus');
   const resReason = document.getElementById('resReason');
 
-  document.getElementById('bookingBody').addEventListener('click', (event) => {
+  document.getElementById('bookingBody').addEventListener('click', async (event) => {
+    const cancelBtn = event.target.closest('.btn-cancel-res');
+    if (cancelBtn) {
+      const code = cancelBtn.dataset.code;
+      if (!confirm('Batalkan reservasi ' + code + '? Kursi akan dikembalikan.')) return;
+      try {
+        await api('/api/admin/bookings/' + encodeURIComponent(code) + '/status', {
+          method: 'PATCH', body: JSON.stringify({ status: 'batal', alasan: 'Dibatalkan admin' }),
+        });
+        showNotice('Reservasi ' + code + ' dibatalkan.');
+        await muatDashboard();
+      } catch (err) {
+        showNotice(err.message, true);
+      }
+      return;
+    }
+
     const btn = event.target.closest('.btn-edit-res');
     if (!btn) return;
     const booking = state.bookings.find((b) => b.booking_code === btn.dataset.code);
@@ -762,11 +900,155 @@ Contoh inti JS:
 })();
 ```
 
+### 6.1 Tambahan JS — Jadwal, Pelanggan & Log Audit
+
+Bagian ini melengkapi contoh di atas supaya 4 tab berfungsi. Semua render harus tahan terhadap endpoint yang belum tersedia (parameter `available` bernilai `false`/`null` → tampilkan baris empty state, bukan error).
+
+```js
+  // ---------- Log Audit ----------
+  function formatWaktu(value) {
+    if (!value) return '-';
+    const d = new Date(value);
+    return isNaN(d) ? String(value) : d.toLocaleString('id-ID');
+  }
+
+  function renderLogs(available) {
+    const overview = document.getElementById('overviewLogBody');
+    const body = document.getElementById('logBody');
+    if (!available) {
+      overview.innerHTML = '<tr><td colspan="4" class="empty">Log audit belum tersedia di backend.</td></tr>';
+      body.innerHTML = '<tr><td colspan="4" class="empty">Log audit belum tersedia di backend.</td></tr>';
+      return;
+    }
+    if (!state.logs.length) {
+      overview.innerHTML = '<tr><td colspan="4" class="empty">Belum ada aktivitas admin.</td></tr>';
+      body.innerHTML = '<tr><td colspan="4" class="empty">Belum ada aktivitas admin.</td></tr>';
+      return;
+    }
+    const row = (log) => `<tr>
+      <td><strong>${esc(log.target || '-')}</strong></td>
+      <td>${esc(log.aksi || '-')}${log.alasan ? ' • ' + esc(log.alasan) : ''}</td>
+      <td class="tabular">${esc(formatWaktu(log.created_at))}</td>
+      <td><span class="badge badge-neutral">${esc(log.admin_nama || '-')}</span></td>
+    </tr>`;
+    overview.innerHTML = state.logs.slice(0, 3).map(row).join('');
+    body.innerHTML = state.logs.map(row).join('');
+  }
+
+  // ---------- Jadwal Keberangkatan ----------
+  function renderSchedPackageOptions() {
+    const select = document.getElementById('schedPkg');
+    const selected = select.value;
+    select.innerHTML = state.packages.map((p) =>
+      `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('');
+    if (selected && state.packages.some((p) => p.id === selected)) select.value = selected;
+  }
+
+  function renderSchedules(available) {
+    const body = document.getElementById('schedBody');
+    if (!available) {
+      body.innerHTML = '<tr><td colspan="5" class="empty">Fitur jadwal belum tersedia di backend.</td></tr>';
+      return;
+    }
+    if (!state.schedules.length) {
+      body.innerHTML = '<tr><td colspan="5" class="empty">Belum ada jadwal keberangkatan.</td></tr>';
+      return;
+    }
+    body.innerHTML = state.schedules.map((s) => {
+      const total = Number(s.seats_total ?? s.seats_left ?? 0);
+      const left = Number(s.seats_left ?? 0);
+      const filled = s.filled != null ? Number(s.filled) : Math.max(total - left, 0);
+      const status = left > 0
+        ? `<span class="badge ${left <= 3 ? 'badge-amber' : 'badge-teal'}">Sisa ${left} kursi</span>`
+        : '<span class="badge badge-danger">Penuh</span>';
+      return `<tr>
+        <td class="tabular"><strong>${esc(s.label)}</strong></td>
+        <td>${esc(s.package_title || '-')}</td>
+        <td class="tabular">${filled} / ${total} kursi</td>
+        <td>${status}</td>
+        <td class="text-right"><button type="button" class="btn btn-sm btn-danger btn-del-sched"
+          data-package-id="${esc(s.package_id)}" data-schedule-id="${esc(s.schedule_id)}">Tutup</button></td>
+      </tr>`;
+    }).join('');
+  }
+
+  document.getElementById('schedForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const packageId = document.getElementById('schedPkg').value;
+    const label = document.getElementById('schedDate').value.trim();
+    const seatsLeft = Number(document.getElementById('schedCap').value);
+    if (!packageId) return showNotice('Pilih paket wisata terlebih dahulu.', true);
+    if (!label) return showNotice('Tanggal/label jadwal wajib diisi.', true);
+    if (!Number.isInteger(seatsLeft) || seatsLeft < 1) return showNotice('Kapasitas minimal 1.', true);
+    try {
+      await api('/api/admin/packages/' + encodeURIComponent(packageId) + '/schedules', {
+        method: 'POST', body: JSON.stringify({ label, seats_left: seatsLeft }),
+      });
+      showNotice('Jadwal baru ditambahkan.');
+      event.target.reset();
+      await muatDashboard();
+    } catch (err) {
+      showNotice(err.message, true);
+    }
+  });
+
+  document.getElementById('schedBody').addEventListener('click', async (event) => {
+    const btn = event.target.closest('.btn-del-sched');
+    if (!btn) return;
+    if (!confirm('Tutup jadwal ini?')) return;
+    try {
+      await api('/api/admin/packages/' + encodeURIComponent(btn.dataset.packageId) +
+        '/schedules/' + encodeURIComponent(btn.dataset.scheduleId), { method: 'DELETE' });
+      showNotice('Jadwal ditutup.');
+      await muatDashboard();
+    } catch (err) {
+      showNotice(err.message, true);
+    }
+  });
+
+  // ---------- Direktori Pelanggan ----------
+  function renderCustomers(available) {
+    const body = document.getElementById('custBody');
+    document.getElementById('custTitle').textContent =
+      'Direktori Pelanggan' + (available ? ' (' + state.customers.length + ' Orang)' : '');
+    if (!available) {
+      body.innerHTML = '<tr><td colspan="5" class="empty">Fitur pelanggan belum tersedia di backend.</td></tr>';
+      return;
+    }
+    if (!state.customers.length) {
+      body.innerHTML = '<tr><td colspan="5" class="empty">Belum ada pelanggan terdaftar.</td></tr>';
+      return;
+    }
+    body.innerHTML = state.customers.map((c) => `<tr>
+      <td><strong>${esc(c.nama)}</strong></td>
+      <td>${esc(c.email || '-')}</td>
+      <td class="tabular">${esc(c.whatsapp || '-')}</td>
+      <td class="tabular"><strong>${formatRp(c.total_spend)}</strong></td>
+      <td class="text-right"><button type="button" class="btn btn-sm btn-danger btn-del-cust"
+        data-id="${esc(c.id)}">Hapus</button></td>
+    </tr>`).join('');
+  }
+
+  document.getElementById('custBody').addEventListener('click', async (event) => {
+    const btn = event.target.closest('.btn-del-cust');
+    if (!btn) return;
+    if (!confirm('Hapus pelanggan ini? Tindakan ini tidak bisa dibatalkan.')) return;
+    try {
+      await api('/api/admin/customers/' + encodeURIComponent(btn.dataset.id), { method: 'DELETE' });
+      showNotice('Pelanggan dihapus.');
+      await muatDashboard();
+    } catch (err) {
+      showNotice(err.message, true);
+    }
+  });
+```
+
 ## 7. Checklist Pengujian
 
 - [ ] Hanya admin yang bisa membuka `/admin/dashboard`; user biasa ditolak (`403` / redirect dengan pesan).
 - [ ] Tanpa login, API admin (`/api/admin/*`) membalas `403` JSON, bukan redirect HTML.
-- [ ] Statistik di 4 kartu sesuai isi MongoDB (total pendapatan tidak menghitung booking `batal`).
+- [ ] Statistik di 4 kartu sesuai isi MongoDB: Total Paket, Total Booking (note pendapatan tidak menghitung booking `batal`), Total Pelanggan, Menunggu Pembayaran.
+- [ ] Kalau backend belum mengirim `total_customers`, kartu Total Pelanggan menampilkan `—` tanpa error JS.
 - [ ] Tabel paket terisi dari `GET /api/packages`; tombol Edit mengisi form, Reset mengosongkan mode edit.
 - [ ] Tambah paket dengan harga `2.500.000` → tersimpan sebagai angka `2500000`, muncul di tabel & homepage.
 - [ ] Edit paket → perubahan terlihat di tabel, homepage, dan detail.
@@ -776,6 +1058,13 @@ Contoh inti JS:
 - [ ] Klik Edit reservasi → form terisi; submit → `PATCH` status terkirim dengan `status` yang benar (`menunggu_pembayaran` / `dp` / `lunas` / `sudah_berangkat` / `batal`).
 - [ ] Ubah status ke `dp` → `payment.amount_paid` = 30% total; ke `lunas` → `amount_paid = total_price`.
 - [ ] Ubah status ke `batal` → kursi jadwal kembali dan booking tidak bisa dibatalkan dua kali.
+- [ ] Tombol **Batalkan** di tabel reservasi hanya muncul untuk status `menunggu_pembayaran`/`dp`, minta konfirmasi, lalu mengirim `PATCH` status `batal`.
+- [ ] Tab **Jadwal & Pelanggan**: dropdown paket terisi dari `GET /api/packages`; tambah jadwal → `POST /api/admin/packages/<id>/schedules` → tabel jadwal refresh; tombol **Tutup** → `DELETE` dengan konfirmasi, dan error `409` (ada booking aktif) tampil di notice.
+- [ ] Tabel jadwal menampilkan `terisi / kapasitas` dan badge `Sisa N kursi` / `Penuh` dengan benar.
+- [ ] Direktori pelanggan terisi dari `GET /api/admin/customers`; tombol Hapus → `DELETE /api/admin/customers/<id>` dengan konfirmasi; kalau ditolak `409` pesannya tampil.
+- [ ] Log Audit tampil di Ringkasan (3 terbaru) dan tab Reservasi; kalau `/api/admin/logs` belum ada (`404`), tabel menampilkan empty state "belum tersedia" **tanpa** mengosongkan tabel paket/reservasi.
+- [ ] Kalau salah satu endpoint opsional (`/api/admin/schedules`, `/customers`, `/logs`) mati, `muatDashboard()` tetap merender data lain yang sukses (`Promise.allSettled`).
 - [ ] Pesan error dari API (misal ID tidak valid, field kosong) tampil di `#globalNotice` dengan warna error.
+- [ ] Semua tombol submit/aksi disabled saat request berjalan; tidak ada double submit saat klik cepat.
 - [ ] Tombol **Keluar & Login Ulang** mengarah ke `/logout` dan session hilang; tombol kembali mengarah ke `/dashboard`.
 - [ ] Tampilan rapi di HP (sidebar jadi atas, tabel bisa scroll horizontal).

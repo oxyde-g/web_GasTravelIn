@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin panerl - GasTravelIn</title>
+    <link rel="stylesheet" href="../static/css/admin_dashboard.css">
+</head>
+<body>
+    <div class="app">
+    <aside class="sidebar">
+      <div>
+        <a href="/admin/dashboard" class="brand">
+          <span class="brand-icon">GT</span>
+          <div>
+            <span class="brand-name">GasTravelIn</span>
+            <span class="brand-tag">Admin Panel</span>
+          </div>
+        </a>
+
+        <nav class="nav" aria-label="Navigasi admin">
+          <button type="button" class="nav-btn active" data-tab="ringkasan">Dashboard Ringkas</button>
+          <button type="button" class="nav-btn" data-tab="paket">Kelola Paket</button>
+          <button type="button" class="nav-btn" data-tab="reservasi">Reservasi &amp; Log</button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="admin-box">
+          <span class="avatar">{{ (nama_admin or nama_user or nama or 'Admin')[:2]|upper }}</span>
+          <div>
+            <span class="admin-name">{{ nama_admin or nama_user or nama or 'Admin' }}</span>
+            <span class="admin-role">Admin</span>
+          </div>
+        </div>
+        <a href="/logout" class="btn btn-sm">Keluar &amp; Login Ulang</a>
+        <a href="/dashboard" class="btn btn-sm">← Kembali ke Beranda</a>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <h1 class="topbar-title" id="topbarTitle">Dashboard Operasional</h1>
+        <div class="topbar-right">
+          <span class="session-pill">Sesi: <strong>{{ nama_admin or nama_user or nama or 'Admin' }} (Admin)</strong></span>
+        </div>
+      </header>
+
+      <main class="content">
+        <div id="globalNotice" class="notice" role="status"></div>
+
+        <!-- TAB 1: RINGKASAN -->
+        <div id="tab-ringkasan" class="tab-panel active">
+          <section class="kpi-grid">
+            <div class="card">
+              <span class="kpi-label">Total Paket</span>
+              <span class="kpi-value tabular" id="kpiPkg">—</span>
+              <span class="kpi-note">Sinkron ke Beranda</span>
+            </div>
+            <div class="card">
+              <span class="kpi-label">Total Booking</span>
+              <span class="kpi-value tabular" id="kpiBooking">—</span>
+              <span class="kpi-note">Semua reservasi</span>
+            </div>
+            <div class="card">
+              <span class="kpi-label">Total Pendapatan</span>
+              <span class="kpi-value tabular" id="kpiRevenue">—</span>
+              <span class="kpi-note">Dari booking tidak batal</span>
+            </div>
+            <div class="card">
+              <span class="kpi-label">Menunggu Pembayaran</span>
+              <span class="kpi-value tabular" id="kpiPending">—</span>
+              <span class="kpi-note">Perlu verifikasi</span>
+            </div>
+          </section>
+
+          <section class="section-col">
+            <div class="section-head">
+              <div>
+                <h2 class="section-title">Reservasi Terbaru</h2>
+                <p class="section-sub">Pantau status pembayaran dan kelola di tab Reservasi &amp; Log.</p>
+              </div>
+              <button type="button" class="btn btn-sm js-go-tab" data-tab="reservasi">Kelola Reservasi →</button>
+            </div>
+            <div class="table-box">
+              <table>
+                <thead>
+                  <tr><th>Kode</th><th>Pemesan</th><th>Paket</th><th>Jadwal</th><th>Total</th><th>Status</th></tr>
+                </thead>
+                <tbody id="overviewBookingBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- TAB 2: KELOLA PAKET -->
+        <div id="tab-paket" class="tab-panel">
+          <section class="card">
+            <h2 class="section-title" id="pkgFormTitle">Tambah / Edit Paket Wisata</h2>
+            <p class="section-sub" style="margin-bottom:14px;">Kelola paket wisata yang tampil di katalog pengguna.</p>
+            <form id="pkgForm" class="form-grid">
+              <input type="hidden" id="pkgEditId" value="">
+              <label class="field">Nama Paket
+                <input id="pkgName" type="text" placeholder="Contoh: Open Trip Labuan Bajo 3H2M" required>
+              </label>
+              <label class="field">Destinasi
+                <input id="pkgLocation" type="text" placeholder="Contoh: Labuan Bajo, NTT" required>
+              </label>
+              <label class="field">Durasi
+                <select id="pkgDuration">
+                  <option value="2H1M">2H1M</option>
+                  <option value="3H2M" selected>3H2M</option>
+                  <option value="4H3M">4H3M</option>
+                </select>
+              </label>
+              <label class="field">Harga / Orang (Rp)
+                <input id="pkgPrice" type="text" placeholder="2.450.000" required>
+              </label>
+              <label class="field">Bulan
+                <input id="pkgMonth" type="text" placeholder="Contoh: Desember" required>
+              </label>
+              <label class="field">Kapasitas Kursi
+                <input id="pkgSeats" type="number" min="1" value="10" required>
+              </label>
+              <div class="form-actions">
+                <button type="reset" id="pkgResetBtn" class="btn">Reset</button>
+                <button type="submit" class="btn btn-primary">Simpan Paket</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="section-col">
+            <h2 class="section-title" id="pkgListTitle">Daftar Paket Wisata</h2>
+            <div class="table-box">
+              <table>
+                <thead>
+                  <tr><th>Nama Paket</th><th>Destinasi</th><th>Durasi</th><th>Harga / Orang</th><th>Status</th><th class="text-right">Aksi</th></tr>
+                </thead>
+                <tbody id="pkgBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- TAB 3: RESERVASI & LOG -->
+        <div id="tab-reservasi" class="tab-panel">
+          <section class="card">
+            <h2 class="section-title" style="margin-bottom:4px;">Edit Data Reservasi &amp; Status Pembayaran</h2>
+            <p class="section-sub" style="margin-bottom:14px;">Pilih reservasi dari tabel di bawah untuk mengubah status. Perubahan tercatat lewat alasan.</p>
+            <form id="resForm" class="form-grid">
+              <label class="field">Kode Booking
+                <input id="resCode" type="text" placeholder="Pilih dari tabel" readonly>
+              </label>
+              <label class="field">Nama Pemesan
+                <input id="resName" type="text" placeholder="—" readonly>
+              </label>
+              <label class="field">Status Pembayaran
+                <select id="resStatus">
+                  <option value="menunggu_pembayaran">Menunggu</option>
+                  <option value="dp">DP 30%</option>
+                  <option value="lunas">Lunas</option>
+                  <option value="sudah_berangkat">Sudah Berangkat</option>
+                  <option value="batal">Batal</option>
+                </select>
+              </label>
+              <label class="field">Alasan Perubahan
+                <input id="resReason" type="text" placeholder="Misal: Verifikasi transfer lunas">
+              </label>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Simpan &amp; Catat Log</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="section-col">
+            <h2 class="section-title" id="bookingListTitle">Daftar Reservasi</h2>
+            <div class="table-box">
+              <table>
+                <thead>
+                  <tr><th>Kode</th><th>Pemesan</th><th>Paket</th><th>Jadwal</th><th>Total</th><th>Status</th><th class="text-right">Aksi</th></tr>
+                </thead>
+                <tbody id="bookingBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="../static/js/admin_dashboard.js"></script>
+
+    
+</body>
+</html>

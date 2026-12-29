@@ -36,6 +36,7 @@ db = client[os.getenv("DB_NAME", "gastravelin_db")]
 users_col = db["users"]
 packages_col = db["packages"]
 bookings_col = db["bookings"]   # tambahkan ini kalau belum ada
+audit_col = db["audit_logs"]    # untuk log audit (bagian 10.3)
 ```
 
 Perbaiki juga helper lama yang masih typo di `app.py` (dipakai route admin nanti):
@@ -141,6 +142,14 @@ def serialize_booking(doc):
 | `DELETE` | `/api/admin/packages/<id>` | admin | Hapus paket |
 | `GET` | `/api/admin/bookings` | admin | List semua booking (opsional `?status=`) |
 | `PATCH` | `/api/admin/bookings/<booking_code>/status` | admin | Ubah status booking |
+| `GET` | `/api/admin/schedules` | admin | List semua jadwal dari seluruh paket (flatten) |
+| `POST` | `/api/admin/packages/<id>/schedules` | admin | Tambah jadwal keberangkatan ke paket |
+| `DELETE` | `/api/admin/packages/<id>/schedules/<schedule_id>` | admin | Tutup/hapus jadwal dari paket |
+| `GET` | `/api/admin/customers` | admin | Direktori pelanggan (`role == "user"`) + total belanja |
+| `DELETE` | `/api/admin/customers/<id>` | admin | Hapus akun pelanggan |
+| `GET` | `/api/admin/logs` | admin | Log audit aktivitas admin terbaru |
+
+> **Konsistensi nama file frontend:** route halaman merender `templates/admin.html`; aset frontend yang dirujuk: `static/css/admin.css` dan `static/js/admin.js`. Kalau file di repo masih bernama `admin_dashboard.*`, frontend yang rename — backend tidak perlu diubah untuk urusan nama template.
 
 Nilai `status` booking yang valid:
 
@@ -180,6 +189,8 @@ Hitung langsung dari MongoDB:
 - `total_bookings` → jumlah dokumen `bookings`
 - `pending_bookings` → booking berstatus `menunggu_pembayaran`
 - `total_revenue` → jumlah `payment.amount_paid` untuk booking yang **bukan** `batal`
+- `total_customers` → jumlah user dengan `role == "user"` (dipakai KPI Total Pelanggan)
+- `total_logs` → jumlah dokumen `audit_logs` (kalau collection belum ada, kembalikan `0`)
 
 ```python
 @app.route("/api/admin/stats", methods=["GET"])
@@ -199,11 +210,16 @@ def api_admin_stats():
     hasil = list(bookings_col.aggregate(pipeline))
     total_revenue = int(hasil[0]["total"]) if hasil else 0
 
+    total_customers = users_col.count_documents({"role": "user"})
+    total_logs = db["audit_logs"].count_documents({})  # 0 kalau collection belum ada
+
     return jsonify({
         "total_packages": total_packages,
         "total_bookings": total_bookings,
         "total_revenue": total_revenue,
         "pending_bookings": pending_bookings,
+        "total_customers": total_customers,
+        "total_logs": total_logs,
     }), 200
 ```
 
@@ -214,7 +230,9 @@ Contoh response:
   "total_packages": 8,
   "total_bookings": 3,
   "total_revenue": 3675000,
-  "pending_bookings": 1
+  "pending_bookings": 1,
+  "total_customers": 4,
+  "total_logs": 12
 }
 ```
 
@@ -511,7 +529,7 @@ Ini endpoint paling penting. Aturan:
   - kalau sebelumnya sudah `dp` → history tipe `"pelunasan"` sebesar `total_price - amount_paid`.
 - `sudah_berangkat` → ubah status saja, data `payment` dibiarkan.
 - `menunggu_pembayaran` → hanya untuk booking yang belum dibayar; booking yang sudah `dp`/`lunas` tidak boleh diturunkan (cegah data bayar hilang).
-- `alasan` disimpan ke `admin_note` (opsional; untuk log audit lengkap lihat bagian fitur opsional).
+- `alasan` disimpan ke `admin_note` (opsional; untuk log audit lengkap lihat bagian 10.3).
 
 ```python
 @app.route("/api/admin/bookings/<booking_code>/status", methods=["PATCH"])
@@ -638,25 +656,90 @@ Contoh request & response:
 
 > **Catatan pembayaran:** kalau admin mengubah `menunggu_pembayaran` → `lunas` langsung (tanpa DP), `payment_history` berisi satu entri `lunas` sebesar `total_price`. Kalau sudah `dp` lalu diubah ke `lunas`, entri barunya `pelunasan` sebesar selisih `total_price - amount_paid` — sama seperti alur user di halaman pembayaran.
 
-## 10. Fitur Opsional dari Desain Stitch (kalau waktu cukup)
+## 10. Tab Jadwal & Pelanggan + Log Audit (dipakai frontend tab ke-4)
 
-Ini **belum ada di kontrak MVP** dan tidak dipakai frontend wajib. Kerjakan hanya kalau alur utama sudah beres.
+Frontend tab **Jadwal & Pelanggan** dan tabel **Log Audit** sekarang mengikuti desain Stitch (`screens/admin-dashboard/AdminDashboard.html`). Endpoint di bawah ini **wajib ditambahkan** supaya tab tersebut berisi data asli (bukan hardcode). Kalau belum siap, frontend menampilkan empty state, tapi fitur dianggap belum lengkap.
 
-### 10.1 Tambah / tutup jadwal keberangkatan
-Butuh endpoint tambahan, misalnya:
+### 10.1 Jadwal keberangkatan
+
+Jadwal tetap disimpan sebagai subdocument `packages[].schedules` (jangan buat collection terpisah).
 
 | Method | Endpoint | Body | Efek |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/admin/schedules` | — | Flatten semua `schedules` dari seluruh paket |
 | `POST` | `/api/admin/packages/<id>/schedules` | `{ "label": "17 Des – 19 Des 2026", "seats_left": 12 }` | `$push` ke `schedules` dengan `id` unik |
 | `DELETE` | `/api/admin/packages/<id>/schedules/<schedule_id>` | — | `$pull` jadwal dari `schedules` |
 
-Jangan hapus jadwal yang masih dipakai booking aktif (`bookings_col.count_documents({"package_id": id, "schedule_id": schedule_id, "status": {"$ne": "batal"}}) > 0` → tolak `409`).
+Response `GET /api/admin/schedules`:
+
+```json
+{
+  "total": 2,
+  "schedules": [
+    {
+      "package_id": "665f...",
+      "package_title": "Open Trip Labuan Bajo 3H2M",
+      "schedule_id": "sch-lbj-2026-1210",
+      "label": "10 Des – 12 Des 2026",
+      "seats_total": 12,
+      "seats_left": 9,
+      "filled": 3
+    }
+  ]
+}
+```
+
+Aturan:
+- `label` wajib string tidak kosong; `seats_left` wajib integer >= 1 (kalau `seats_total` tidak dikirim, samakan dengan `seats_left`).
+- `schedule_id` unik dalam paket, misalnya `f"sch-{slug}-{acak}"`.
+- Response `POST`: `201 {"message": "Jadwal ditambahkan.", "schedule_id": "..."}`; paket tidak ada → `404`; ID bukan ObjectId → `400`.
+- Sebelum `DELETE`, tolak `409` kalau jadwal masih dipakai booking aktif:
+  ```python
+  if bookings_col.count_documents({
+      "package_id": id,
+      "schedule_id": schedule_id,
+      "status": {"$ne": "batal"},
+  }) > 0:
+      return jsonify({"message": "Jadwal masih dipakai booking aktif."}), 409
+  ```
+- Setelah `POST`/`DELETE`, tambahkan entri audit log (lihat 10.3).
 
 ### 10.2 Direktori pelanggan
-Butuh endpoint misal `GET /api/admin/customers`: ambil user dengan `role == "user"`, lalu total belanja tiap user dihitung dari `bookings` (`user_id` sama, `status != "batal"`) dengan aggregation `$group` + `$sum` `payment.amount_paid`.
+
+`GET /api/admin/customers` — ambil user dengan `role == "user"`, lalu hitung total belanja dari `bookings` (`user_id` sama, `status != "batal"`) dengan aggregation `$group` + `$sum` `payment.amount_paid`.
+
+Response:
+
+```json
+{
+  "total": 2,
+  "customers": [
+    {
+      "id": "665f...",
+      "nama": "Rizky Pratama",
+      "email": "rizky@email.com",
+      "whatsapp": "08123456789",
+      "total_spend": 4900000
+    }
+  ]
+}
+```
+
+Aturan:
+- Field `whatsapp` pakai `user.get("whatsapp") or "-"` karena user lama bisa belum punya field itu.
+- `total_spend` = `int(...)`, default `0` kalau user belum punya booking lunas/non-batal.
+- Urutkan nama A–Z atau total belanja menurun (pilih satu, konsisten).
+
+`DELETE /api/admin/customers/<id>`:
+- Hanya untuk user `role == "user"` (jangan hapus admin → `403`).
+- Tolak `409 {"message": "Pelanggan masih punya booking aktif."}` kalau masih ada booking dengan `user_id == id` dan `status != "batal"` (atau `status in ("menunggu_pembayaran", "dp")`).
+- Kalau boleh: `users_col.delete_one({"_id": oid})` → `200 {"message": "Pelanggan dihapus."}`. Dokumen `bookings` historis tidak ikut dihapus.
+- ID bukan ObjectId → `400`; user tidak ada → `404`.
+- Catat ke audit log.
 
 ### 10.3 Log audit
-Bisa disimpan di collection baru `audit_logs`, contoh dokumen:
+
+Simpan di collection baru `audit_logs`, contoh dokumen:
 
 ```json
 {
@@ -669,11 +752,48 @@ Bisa disimpan di collection baru `audit_logs`, contoh dokumen:
 }
 ```
 
-Lalu `GET /api/admin/logs` mengembalikan daftar log terbaru untuk tabel Log Audit. Kalau belum dibuat, tabel log di frontend disembunyikan dulu.
+Nilai `aksi` yang disarankan: `tambah_paket`, `edit_paket`, `hapus_paket`, `status_booking`, `batal_booking`, `tambah_jadwal`, `tutup_jadwal`, `hapus_pelanggan`.
+
+Helper sederhana untuk dipanggil di setiap mutasi admin:
+
+```python
+audit_col = db["audit_logs"]
+
+def catat_log(aksi, target, alasan=""):
+    audit_col.insert_one({
+        "admin_id": str(session.get("user_id", "")),
+        "admin_nama": session.get("nama", "Admin"),
+        "aksi": aksi,
+        "target": str(target),
+        "alasan": (alasan or "").strip(),
+        "created_at": datetime.now(timezone.utc),
+    })
+```
+
+`GET /api/admin/logs` → daftar log terbaru (urut `created_at` menurun, misal limit 50):
+
+```json
+{
+  "total": 2,
+  "logs": [
+    {
+      "admin_nama": "Admin",
+      "aksi": "status_booking",
+      "target": "TRV-2026-8841",
+      "alasan": "Verifikasi transfer",
+      "created_at": "2026-12-29T10:15:00+00:00"
+    }
+  ]
+}
+```
+
+- `created_at` harus bisa di-parse JavaScript (`isoformat()` aman).
+- Kalau `audit_logs` belum berisi apa pun, kembalikan `{"total": 0, "logs": []}` dengan status `200`, bukan `404`.
+- Panggil `catat_log(...)` di route mutasi: POST/PUT/DELETE paket, PATCH status booking, POST/DELETE jadwal, DELETE pelanggan.
 
 ## 11. Cara Menguji Endpoint (curl / browser)
 
-1. Pastikan akun admin ada di MongoDB (misal dari `seed_users.py`): `admin@gastravelin.id` / `admin123`.
+1. Pastikan akun admin ada di MongoDB (misal dari `seed_users.py`): `admin@gastravelin.com` / `admin123`.
 2. Jalankan `python app.py`, lalu login admin di `http://127.0.0.1:5000/login` (session tersimpan di cookie browser).
 3. Untuk tes cepat via terminal, pakai cookie jar:
 
@@ -681,7 +801,7 @@ Lalu `GET /api/admin/logs` mengembalikan daftar log terbaru untuk tabel Log Audi
 # login admin
 curl -c cookies.txt -X POST http://127.0.0.1:5000/api/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"admin@gastravelin.id","password":"admin123"}'
+  -d '{"email":"admin@gastravelin.com","password":"admin123"}'
 
 # statistik
 curl -b cookies.txt http://127.0.0.1:5000/api/admin/stats
@@ -699,9 +819,17 @@ curl -b cookies.txt -X POST http://127.0.0.1:5000/api/admin/packages \
 curl -b cookies.txt -X PATCH http://127.0.0.1:5000/api/admin/bookings/TRV-2026-8841/status \
   -H "Content-Type: application/json" \
   -d '{"status":"lunas","alasan":"Verifikasi transfer"}'
+
+# jadwal, pelanggan, log
+curl -b cookies.txt http://127.0.0.1:5000/api/admin/schedules
+curl -b cookies.txt -X POST http://127.0.0.1:5000/api/admin/packages/<PACKAGE_ID>/schedules \
+  -H "Content-Type: application/json" \
+  -d '{"label":"17 Des – 19 Des 2026","seats_left":12}'
+curl -b cookies.txt http://127.0.0.1:5000/api/admin/customers
+curl -b cookies.txt http://127.0.0.1:5000/api/admin/logs
 ```
 
-4. Tes ditolak sebagai user biasa: login dengan `rizky@gmail.com` / `user123` → `GET /api/admin/stats` harus `403` JSON, bukan redirect ke halaman login.
+4. Tes ditolak sebagai user biasa: login dengan `rizky@email.com` / `user123` → `GET /api/admin/stats` harus `403` JSON, bukan redirect ke halaman login.
 5. Tes ID ngawur: `PUT /api/admin/packages/123` → `400`, bukan crash `500`.
 6. Cek MongoDB (`mongosh` / Compass): dokumen di `packages` / `bookings` berubah sesuai aksi, `seats_left` berkurang/bertambah dengan benar.
 
@@ -722,3 +850,11 @@ curl -b cookies.txt -X PATCH http://127.0.0.1:5000/api/admin/bookings/TRV-2026-8
 - [ ] Booking yang sudah `lunas` tidak bisa diturunkan ke `menunggu_pembayaran` / `dp`.
 - [ ] `PATCH` dengan status ngawur → `400`; kode booking tidak ada → `404`.
 - [ ] Total pendapatan di stats tidak menghitung booking `batal`.
+- [ ] `GET /api/admin/stats` mengembalikan `total_customers` (jumlah user `role == "user"`) dan `total_logs` (0 kalau belum ada log).
+- [ ] `GET /api/admin/schedules` mengembalikan semua jadwal dari seluruh paket dengan field `package_id`, `package_title`, `schedule_id`, `label`, `seats_total`, `seats_left`, `filled`.
+- [ ] `POST /api/admin/packages/<id>/schedules` menambah jadwal dengan `schedule_id` unik; label kosong / kapasitas < 1 → `400`; paket tidak ada → `404`.
+- [ ] `DELETE /api/admin/packages/<id>/schedules/<schedule_id>` menghapus jadwal kalau tidak dipakai booking aktif; kalau masih dipakai → `409` JSON.
+- [ ] `GET /api/admin/customers` hanya mengembalikan user `role == "user"` beserta `total_spend` (booking `batal` tidak dihitung); user tanpa `whatsapp` tetap aman (`"-"`).
+- [ ] `DELETE /api/admin/customers/<id>` menghapus pelanggan; menolak `409` kalau masih punya booking aktif; menolak `403` untuk akun admin.
+- [ ] `GET /api/admin/logs` mengembalikan daftar log terbaru (`200` + `logs: []` kalau kosong), dan setiap mutasi admin menambah entri `audit_logs`.
+- [ ] Semua endpoint baru di atas memakai `@admin_api_required` → non-admin mendapat `403` JSON.
