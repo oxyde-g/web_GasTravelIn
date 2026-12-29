@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Data Peserta - GasTravelIn </title>
+    <link rel="stylesheet" href="../static/css/data_peserta.css">
+</head>
+<body>
+    <header class="navbar">
+    <div class="container nav-inner">
+      <a href="/dashboard" class="brand">
+        <span class="brand-icon">GT</span>
+        <span>GasTravelIn</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Navigasi utama">
+        <a href="/dashboard">Beranda</a>
+        <a href="/dashboard#katalog" class="active">Katalog Paket</a>
+      </nav>
+
+      <div class="nav-actions">
+        <span class="user-pill">
+          <span class="avatar-circle">{{ ((nama_user or nama or 'Traveler')[:2])|upper }}</span>
+          <span>{{ nama_user or nama or 'Traveler' }}</span>
+        </span>
+        <a href="/logout" class="link-logout">Keluar</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a href="/dashboard">Beranda</a> /
+      <a href="/paket/{{ pkg.id }}">{{ pkg.title }}</a> /
+      <strong>Data Peserta</strong>
+    </nav>
+
+    <div class="page-head">
+      <div>
+        <h1>Jumlah &amp; Data Peserta</h1>
+        <p class="sub">Maksimal 10 peserta per 1 kali pemesanan untuk penerbitan e-tiket.</p>
+      </div>
+      <div class="stepper">
+        <span class="step-badge step-active">1</span> Data Peserta
+        <span class="step-sep">›</span>
+        <span class="step-badge step-idle">2</span> Pembayaran
+      </div>
+    </div>
+
+    <form id="bookingForm" class="layout" novalidate
+      data-package-id="{{ pkg.id }}"
+      data-schedule-id="{{ schedule.id }}"
+      data-price="{{ pkg.price }}"
+      data-seats-left="{{ schedule.seats_left }}">
+
+      <div class="stack" id="bookingStack">
+        <section class="card stepper-row" id="counterCard">
+          <div>
+            <strong>Jumlah Peserta</strong>
+            <p class="sub">Sisa {{ schedule.seats_left }} kursi • Maksimal 10 orang per pemesanan.</p>
+          </div>
+          <div class="counter">
+            <button type="button" id="minusBtn" class="btn-icon" aria-label="Kurangi peserta">−</button>
+            <span class="count-num tabular" id="countNum">1</span>
+            <button type="button" id="plusBtn" class="btn-icon" aria-label="Tambah peserta">+</button>
+          </div>
+        </section>
+        <!-- Kartu peserta di-render oleh booking.js -->
+      </div>
+
+      <aside class="card summary-card">
+        <h2>Ringkasan Pemesanan</h2>
+        <div class="summary-pkg">
+          <img src="{{ url_for('static', filename='img/' ~ (pkg.image if pkg.image is defined and pkg.image else 'labuan_bajo.jpg')) }}" alt="{{ pkg.title }}">
+          <div>
+            <strong>{{ pkg.title }}</strong>
+            <div class="sub tabular">{{ schedule.label }}</div>
+            <div class="summary-pax" id="summaryPax">1 Peserta</div>
+          </div>
+        </div>
+
+        <div class="row-between">
+          <span class="sub tabular" id="summaryCalc">Rp {{ "{:,.0f}".format(pkg.price)|replace(',', '.') }} × 1 peserta</span>
+          <strong class="tabular" id="summarySubtotal">Rp {{ "{:,.0f}".format(pkg.price)|replace(',', '.') }}</strong>
+        </div>
+
+        <div class="row-between total-row">
+          <strong>Total Tagihan</strong>
+          <strong class="tabular total-value" id="summaryTotal">Rp {{ "{:,.0f}".format(pkg.price)|replace(',', '.') }}</strong>
+        </div>
+
+        <p id="bookingError" class="form-error" hidden></p>
+        <button type="submit" id="submitBtn" class="btn-primary">Lanjut ke Pembayaran →</button>
+      </aside>
+    </form>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>© 2026 GasTravelIn</span>
+      <span>Data Peserta Pemesanan</span>
+    </div>
+  </footer>
+  <script src="../static/js/data_peserta.js"></script>
+    
+</body>
+</html>
