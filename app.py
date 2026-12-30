@@ -1,5 +1,6 @@
 import os
 from datetime import datetime, timedelta, timezone
+import random
 from dotenv import load_dotenv
 from flask import (
     Flask,
@@ -10,9 +11,10 @@ from flask import (
     session,
     url_for
 )
-from pymongo import MongoClient
+from pymongo import MongoClient, ReturnDocument 
 from werkzeug.security import check_password_hash, generate_password_hash
-from bson.objectid import ObjectId, InvalidId
+from bson.objectid import ObjectId
+from bson.errors import InvalidId
 
 load_dotenv()
 app = Flask(__name__)
@@ -23,6 +25,7 @@ client = MongoClient(os.getenv("MONGO_URI", "mongodb://localhost:27017"))
 db = client[os.getenv("DB_NAME", "gastravelin_db")]
 users_col = db["users"]
 packages_col = db["packages"]
+bookings_col = db["bookings"]
 
 # helper
 def serialize_package(doc):
@@ -41,12 +44,12 @@ def serialize_package(doc):
     }
 
 def serialize_package_detail(doc):
-    """ubah dokumen mongodb biar aman buat template, json"""
+    """Ubah dokumen MongoDB menjadi dictionary yang aman untuk template & JSON."""
     if not doc:
         return None
 
     image_default = doc.get("image", "labuan_bajo.jpg")
-    gallery = doc.get("gallery") or ["image_default", "image_default", "image_default"]
+    gallery = doc.get("gallery") or [image_default, image_default, image_default]
     while len(gallery) < 3:
         gallery.append(image_default)
 
@@ -72,13 +75,15 @@ def serialize_package_detail(doc):
         ]),
     }
 
+
 def find_package_by_id(package_id):
+    """Cari paket berdasarkan ObjectId MongoDB, cegah crash jika ID tidak valid."""
     try:
         oid = ObjectId(package_id)
-    except (InvalidID, TypeError):
+    except (InvalidId, TypeError):
         return None
-    return package_col.find_one({"_id": oid})
-        
+    return packages_col.find_one({"_id": oid})
+
 
 @app.route('/')
 def index():
@@ -124,11 +129,6 @@ def login():
         "role": user["role"],
         "redirect_url": tujuan
     }), 200
-
-@app.route("/logout")
-def logout():
-    session.clear()
-    return redirect(url_for("login_page"))
 
 @app.route("/register", methods=["GET"])
 def register_page():
@@ -212,7 +212,80 @@ def admin_dashboard():
         return redirect(url_for("user_dashboard"))
     return render_template("admin.html", nama=session.get("nama"))
 
-@app.route("/packages/<package_id>")
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("login_page"))
+
+# api publik untuk ngeliat paket wisata
+@app.route("/api/packages", methods=["GET"])
+def get_packages():
+    keyword = request.args.get("dest", "").strip().lower()
+    month = request.args.get("month") or "semua"
+    duration = request.args.get("duration") or "semua"
+
+    query = {}
+    if keyword:
+        query["dest_keywords"] = {"$regex": keyword, "$options": "i"}
+    if month != "semua":
+        query["month"] = month
+    if duration != "semua":
+        query["duration"] = duration
+
+    hasil = [serialize_package(p) for p in packages_col.find(query)]
+
+    return jsonify({"total": len(hasil), "packages": hasil}), 200
+
+# api admin untuk nambah  paket wisata
+@app.route("/api/admin/packages", methods=["POST"])
+def api_create_package():
+    if session.get("role") != "admin":
+        return jsonify({"error": "Akses role ditolak"}), 403
+
+    data = request.get_json() or {}
+    wajib = {"title", "location", "duration", "month", "price", "seats"}
+    if any(not data.get(k) for k in wajib):
+        return jsonify({"error": "Semua kolom wajib diisi"}), 400
+
+    dokumen_baru = {
+        "title": data["title"].strip(),
+        "location": data["location"].strip(),
+        "duration": data["duration"].strip(),
+        "month": data["month"].strip(),
+        "price": int(data["price"]),
+        "seats": int(data["seats"]),
+        "image": data.get("image", "bromo.jpg"), # buat default, diganti nanti
+        "dest_keywords": f"{data['title'].lower()} {data['location'].lower()}",
+        "description": data.get("description", "").strip(),
+        "is_popular": bool(data.get("is_popular", False)),
+        "created_at": datetime.now(timezone.utc)
+    }
+
+    inserted = packages_col.insert_one(dokumen_baru)
+    return jsonify({
+        "message": "Paket wisata berhasil ditambahkan",
+        "package_id": str(inserted.inserted_id)
+    }), 201
+
+# api admin untuk hapus paket wisata
+@app.route("/api/admin/packages/<package_id>", methods=["DELETE"])
+def api_delete_package(package_id):
+    if session.get("role") != "admin":
+        return jsonify({"error": "Akses role ditolak"}), 403
+
+    try:
+        oid = ObjectId(package_id)
+    except Exception:
+        return jsonify({"error": "ID paket tidak valid"}), 400
+
+    hasil = packages_col.delete_one({"_id": oid})
+    if hasil.deleted_count == 0:
+        return jsonify({"error": "Paket tidak ditemukan"}), 404
+
+    return jsonify({"message": "Paket berhasil dihapus"}), 200
+
+# Route halaman Detail Paket (HTML)
+@app.route("/paket/<package_id>")
 def detail_paket(package_id):
     if "user_id" not in session:
         return redirect(url_for("login_page"))
@@ -227,7 +300,134 @@ def detail_paket(package_id):
         pkg=pkg,
         nama_user=session.get("nama", "Traveler"),
     )
-    
+
+
+# Route JSON Detail Paket (API)
+@app.route("/api/packages/<package_id>", methods=["GET"])
+def api_package_detail(package_id):
+    doc = find_package_by_id(package_id)
+    if not doc:
+        return jsonify({"error": "Paket wisata tidak ditemukan."}), 404
+
+    return jsonify(serialize_package_detail(doc)), 200
+
+
+# Placeholder untuk Fase 3 — Form Pemesanan (Booking)
+@app.route("/booking/<package_id>")
+def booking_page(package_id):
+    if "user_id" not in session:
+        return redirect(url_for("login_page"))
+
+    schedule_id = request.args.get("schedule_id", "")
+    doc = find_package_by_id(package_id)
+    if not doc:
+        return "Paket wisata tidak ditemukan.", 404
+
+    pkg = serialize_package_detail(doc)
+    selected_schedule = next(
+        (s for s in pkg["schedules"] if s["id"] == schedule_id), None
+    )
+    if not selected_schedule:
+        return "Jadwal keberangkatan tidak ditemukan.", 400
+
+    return render_template(
+        "data_peserta.html",
+        pkg=pkg,
+        schedule=selected_schedule,
+        nama_user=session.get("nama", "Traveler"),
+    )
+
+@app.route("/api/bookings", methods=["POST"])
+def api_create_booking():
+    if "user_id" not in session:
+        return jsonify({"error": "Silahkan login terlebih dahulu"}), 401
+
+    data = request.get_json() or {}
+    package_id = data.get("package_id", "")
+    schedule_id = data.get("schedule_id", "")
+    participants = data.get("participants")
+
+    if not isinstance(participants, list) or not (1 <= len(participants) <= 10):
+        return jsonify({"error": "Jumlah peserta harus antara 1 hingga 10"}), 400
+
+    cleaned = []
+    for i, p in enumerate(participants):
+        if not isinstance(p, dict):
+            return jsonify({"error": f"Data peserta ke-{i+1} tidak valid"}), 400
+        nama = str(p.get("nama", "")).strip()
+        email = str(p.get("email", "")).strip().lower()
+        telepon = str(p.get("telepon", "")).strip()
+        if not nama or not email or not telepon:
+            return jsonify({"error": f"Data peserta ke-{i+1} tidak lengkap"}), 400
+        if "@" not in email:
+            return jsonify({"error": f"Email peserta ke-{i+1} tidak valid"}), 400
+        cleaned.append({"nama": nama, "email": email, "telepon": telepon})
+
+    doc = find_package_by_id(package_id)
+    if not doc:
+        return jsonify({"error": "Paket wisata tidak ditemukan"}), 404
+
+    schedule = next(
+        (s for s in doc.get("schedules", []) if s.get("id") == schedule_id), None
+    )
+    if not schedule:
+        return jsonify({"error": "Jadwal keberangkatan tidak ditemukan"}), 404
+
+    jumlah = len(cleaned)
+    result = packages_col.find_one_and_update(
+        {
+            "_id": doc["_id"],
+            "schedules": {
+                "$elemMatch": {"id": schedule_id, "seats_left": {"$gte": jumlah}}
+            },
+        },
+        {"$inc": {"schedules.$.seats_left": -jumlah}},
+        return_document=ReturnDocument.AFTER
+    )
+    if result is None:
+        return jsonify({"error": "Kursi tidak cukup tersedia untuk jadwal ini"}), 400
+
+    now = datetime.now(timezone.utc)
+    price_per_person = int(doc.get("price", 0))
+    total_price = price_per_person * jumlah
+
+    while True:
+        code = f"TRV-{now.year}-{random.randint(0, 9999):04d}"
+        if not bookings_col.find_one({"booking_code": code}):
+            break
+
+    booking = {
+        "booking_code": code,
+        "user_id": str(session["user_id"]),
+        "package_id": str(doc["_id"]),
+        "package_title": doc.get("title", ""),
+        "schedule_id": schedule_id,
+        "schedule_label": schedule.get("label", ""),
+        "participants": cleaned,
+        "participant_count": jumlah,
+        "price_per_person": price_per_person,
+        "total_price": total_price,
+        "service_fee": 0,
+        "payment": {"type": None, "amount_paid": 0, "status": "unpaid", "paid_at": None},
+        "payment_proof": [],
+        "status": "Menunggu Pembayaran",
+        "created_at": now,
+        "updated_at": now,
+    }
+    try:
+        bookings_col.insert_one(booking)
+    except Exception as e:
+        packages_col.find_one_and_update(
+            {"_id": doc["_id"], "schedules.id": schedule_id},
+            {"$inc": {"schedules.$.seats_left": jumlah}}
+        )
+        return jsonify({"error": "Gagal membuat booking, silahkan coba lagi"}), 500
+
+    return jsonify({
+        "message": "Booking berhasil dibuat",
+        "booking_code": code,
+        "redirect_url": f"/booking/{code}",
+    }), 201
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
