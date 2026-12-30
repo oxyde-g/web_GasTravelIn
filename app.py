@@ -477,7 +477,64 @@ def api_booking_detail(booking_code):
 
 @app.route("/api/bookings/<booking_code>/pay", methods=["POST"])
 def api_pay_booking(booking_code):
-    return
+    if "user_id" not in session:
+        return jsonify({"message": "Silahkan lakukan login terlebih dahulu."}), 401
+
+    booking = bookings_col.find_one({"booking_code": booking_code})
+    if not booking:
+        return jsonify({"message": "Riwayat booking tydak ditemukan."}), 404
+    if booking.get("user_id") != str(session["user_id"]):
+        return jsonify({"message": "Akes tidak diperkenankan."}), 403
+
+    data = request.get_json(silent=True) or {}
+    pay_type = data.get("type")
+    if pay_type not in ("lunas", "dp"):
+        return jsonify("message": "Pembayaran tidak valid."), 400
+
+    status = booking.get("status")
+    if status in ("lunas", "sudah_berangkat", "batal"):
+        return jsonify({"message": "Booking tercatat sudah dibayar/dibatalkan."}), 400
+
+    total_price = int(booking.get("booking_price", 0))
+    payment = booking.get("payment") or {
+        "type": None, "amount_paid": 0, "status": "unpaid", "paid_at": None
+    }
+    history = booking.get("payment_history", [])
+    now = datetime.now(timezone.utc)
+
+    if pay_type == "dp":
+        if status != "menunggu_pembayaran" or payment.get("status") == "dp":
+            return jsonify({"message": "DP tercatat sudah dibayar."}), 400
+        amount = total_price * 30 // 100
+        payment.update({"amount_paid": amount, "status": "dp", "type": "dp", "paid_at": now})
+        history.append({"type": "dp", "amount": amount, "paid_at": now})
+        new_status = "dp"
+    else:
+        if status == "dp":
+            amount = total_price - int(payment.get("amount_paid", 0))
+            history_type = "pelunasan"
+        else:
+            amount = total_price
+            history_type = "lunas"
+        payment.update({"amount_paid": total_price, "status": "paid", "type": "lunas", "paid_at": now})
+        history.append({"type": history_type, "amount": amount, "paid_at": now})
+        new_status = "lunas"
+
+    bookings_col.update_one(
+        {"booking_code": booking_code},
+        {"$set": {
+            "payment": payment,
+            "payment_history": history, 
+            "status": new_status,
+            "updated_at": now,
+        }},
+    )
+
+    return jsonify({
+        "message": "Pembayaran Berhasil (simulasi).",
+        "status": new_status,
+        "amount_paid": payment["amount_paid"],
+    }), 200
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
