@@ -84,7 +84,23 @@ def find_package_by_id(package_id):
         return None
     return packages_col.find_one({"_id": oid})
 
+def serialize_booking(doc):
+    if not doc:
+        return None
+    data = {k: v for k, v in doc.items() if k != "_id"}
+    data["id"] = str(doc["_id"])
+    for key in ("created_at", "updated_at"):
+        if isinstance(data.get(key), datetime()):
+            data[key] = data[key].isoformat()
+    payment = data.get("payment") or {}
+    if isinstance(payment.get("paid_at"), datetime()):
+        payment["paid_at"] = payment["paid_at"].isoformat()
+    for h in data.get("payment_history", []):
+        if isinstance(h.get("paid_at"), datetime()):
+            h["paid_at"] = h["paid_at"].isoformat()
+    return data
 
+# Mulai API
 @app.route('/')
 def index():
     return redirect(url_for('login_page'))
@@ -428,6 +444,40 @@ def api_create_booking():
         "booking_code": code,
         "redirect_url": f"/booking/{code}",
     }), 201
+
+@app.route("/pembayaran/<booking_code>")
+def pembayaran_page(booking_code):
+    if "user_id" not in session:
+        return redirect(url_for("login_page"))
+
+    booking = bookings_col.find_one({"booking_code": booking_code})
+    if not booking:
+        return "Riwayat booking tidak ditemukan.", 404
+    if booking.get("user_id") != str(session["user_id"]) and session.get("role") != "admin":
+        return "Akses ditolak", 403
+
+    return render_template(
+        "pembayaran.html",
+        booking=serialize_booking(booking),
+        nama_user=session.get("nama", "Traveler"),
+    )
+
+@app.route("/api/bookings/<booking_code>", methods=["GET"])
+def api_booking_detail(booking_code):
+    if "user_id" not in session:
+        return jsonify({"message": "Silahkan lakukan login terlebih dahulu"}), 401
+
+    booking = bookings_col.find_one({"booking_code": booking_code})
+    if not booking:
+        return jsonify({"message": "Riwayat booking tidak ditemukan"}), 404
+    if booking.get("user_id") != str(session["user_id"]) and session.get("role") != "admin":
+        return jsonify({"message": "Akses ditolak."}), 403
+
+    return jsonify(serialize_booking(booking)), 200
+
+@app.route("/api/bookings/<booking_code>/pay", methods=["POST"])
+def api_pay_booking(booking_code):
+    return
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
