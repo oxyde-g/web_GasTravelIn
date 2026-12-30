@@ -10,7 +10,7 @@
 <div class="app">
     <aside class="sidebar">
       <div>
-        <a href="/admin/dashboard" class="brand">
+        <a href="{{ url_for('admin_dashboard') }}" class="brand">
           <span class="brand-icon">GT</span>
           <div>
             <span class="brand-name">GasTravelIn</span>
@@ -34,8 +34,8 @@
             <span class="admin-role">Admin</span>
           </div>
         </div>
-        <a href="/logout" class="btn btn-sm">Keluar &amp; Login Ulang</a>
-        <a href="/dashboard" class="btn btn-sm">← Kembali ke Beranda</a>
+        <a href="{{ url_for('logout') }}" class="btn btn-sm">Keluar &amp; Login Ulang</a>
+        <a href="{{ url_for('user_dashboard') }}" class="btn btn-sm">&larr; Kembali ke Beranda</a>
       </div>
     </aside>
 
@@ -55,22 +55,22 @@
           <section class="kpi-grid">
             <div class="card">
               <span class="kpi-label">Total Paket</span>
-              <span class="kpi-value tabular" id="kpiPkg">—</span>
+              <span class="kpi-value tabular" id="kpiPkg">&mdash;</span>
               <span class="kpi-note">Sinkron ke Beranda</span>
             </div>
             <div class="card">
               <span class="kpi-label">Total Booking</span>
-              <span class="kpi-value tabular" id="kpiBooking">—</span>
-              <span class="kpi-note" id="kpiRevenue">—</span>
+              <span class="kpi-value tabular" id="kpiBooking">&mdash;</span>
+              <span class="kpi-note" id="kpiRevenue">&mdash;</span>
             </div>
             <div class="card">
               <span class="kpi-label">Total Pelanggan</span>
-              <span class="kpi-value tabular" id="kpiCust">—</span>
+              <span class="kpi-value tabular" id="kpiCust">&mdash;</span>
               <span class="kpi-note">Terdata di sistem</span>
             </div>
             <div class="card">
               <span class="kpi-label">Menunggu Pembayaran</span>
-              <span class="kpi-value tabular" id="kpiPending">—</span>
+              <span class="kpi-value tabular" id="kpiPending">&mdash;</span>
               <span class="kpi-note">Perlu verifikasi</span>
             </div>
           </section>
@@ -81,7 +81,7 @@
                 <h2 class="section-title">Reservasi Terbaru</h2>
                 <p class="section-sub">Pantau status pembayaran dan kelola di tab Reservasi &amp; Log.</p>
               </div>
-              <button type="button" class="btn btn-sm js-go-tab" data-tab="reservasi">Kelola Reservasi →</button>
+              <button type="button" class="btn btn-sm js-go-tab" data-tab="reservasi">Kelola Reservasi &rarr;</button>
             </div>
             <div class="table-box">
               <table>
@@ -97,9 +97,9 @@
             <div class="section-head">
               <div>
                 <h2 class="section-title">Log Aktivitas Admin Terbaru</h2>
-                <p class="section-sub">Setiap edit atau hapus data langsung tercatat di sini.</p>
+                <p class="section-sub">Setiap tambah, edit, atau hapus data langsung tercatat di sini.</p>
               </div>
-              <button type="button" class="btn btn-sm js-go-tab" data-tab="reservasi">Lihat Semua Log →</button>
+              <button type="button" class="btn btn-sm js-go-tab" data-tab="reservasi">Lihat Semua Log &rarr;</button>
             </div>
             <div class="table-box">
               <table>
@@ -116,7 +116,7 @@
         <div id="tab-paket" class="tab-panel">
           <section class="card">
             <h2 class="section-title" id="pkgFormTitle">Tambah / Edit Paket Wisata</h2>
-            <p class="section-sub" style="margin-bottom:14px;">Kelola paket wisata yang tampil di katalog pengguna.</p>
+            <p class="section-sub" style="margin-bottom:14px;">Kelola paket wisata yang tampil di katalog pengguna. Hapus paket = soft delete (disembunyikan dari homepage, bukan dihapus permanen dari MongoDB).</p>
             <form id="pkgForm" class="form-grid">
               <input type="hidden" id="pkgEditId" value="">
               <label class="field">Nama Paket
@@ -136,7 +136,20 @@
                 <input id="pkgPrice" type="text" placeholder="2.450.000" required>
               </label>
               <label class="field">Bulan
-                <input id="pkgMonth" type="text" placeholder="Contoh: Desember" required>
+                <select id="pkgMonth" required>
+                  <option value="januari">Januari</option>
+                  <option value="februari">Februari</option>
+                  <option value="maret">Maret</option>
+                  <option value="april">April</option>
+                  <option value="mei">Mei</option>
+                  <option value="juni">Juni</option>
+                  <option value="juli">Juli</option>
+                  <option value="agustus">Agustus</option>
+                  <option value="september">September</option>
+                  <option value="oktober">Oktober</option>
+                  <option value="november">November</option>
+                  <option value="desember" selected>Desember</option>
+                </select>
               </label>
               <label class="field">Kapasitas Kursi
                 <input id="pkgSeats" type="number" min="1" value="10" required>
@@ -171,7 +184,7 @@
                 <input id="resCode" type="text" placeholder="Pilih dari tabel" readonly>
               </label>
               <label class="field">Nama Pemesan
-                <input id="resName" type="text" placeholder="—" readonly>
+                <input id="resName" type="text" placeholder="&mdash;" readonly>
               </label>
               <label class="field">Status Pembayaran
                 <select id="resStatus">
@@ -204,7 +217,7 @@
           </section>
 
           <section class="section-col">
-            <h2 class="section-title">Log Penghapusan &amp; Perubahan</h2>
+            <h2 class="section-title">Log Aktivitas Admin</h2>
             <div class="table-box">
               <table>
                 <thead>
@@ -226,7 +239,7 @@
                 <select id="schedPkg"></select>
               </label>
               <label class="field">Tanggal / Label
-                <input id="schedDate" type="text" placeholder="Contoh: 17 Des – 19 Des 2026" required>
+                <input id="schedDate" type="text" placeholder="Contoh: 17 Des &ndash; 19 Des 2026" required>
               </label>
               <label class="field">Kapasitas
                 <input id="schedCap" type="number" min="1" value="12" required>
@@ -261,7 +274,7 @@
         </div>
       </main>
     </div>
-  </div>
+</div>
 
   
   <script src="../static/js/admin_dashboard.js"></script>

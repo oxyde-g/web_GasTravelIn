@@ -205,7 +205,7 @@
       document.getElementById('pkgLocation').value = pkg.location || '';
       document.getElementById('pkgDuration').value = pkg.duration || '3H2M';
       document.getElementById('pkgPrice').value = pkg.price ?? '';
-      document.getElementById('pkgMonth').value = pkg.month || '';
+      document.getElementById('pkgMonth').value = String(pkg.month || 'desember').toLowerCase();
       document.getElementById('pkgSeats').value = pkg.seats ?? 10;
       pkgFormTitle.textContent = 'Edit Paket Wisata';
       switchTab('paket');
@@ -216,10 +216,10 @@
     if (delBtn) {
       const pkg = state.packages.find((p) => p.id === delBtn.dataset.id);
       if (!pkg) return;
-      if (!confirm('Hapus paket "' + pkg.title + '"?')) return;
+      if (!confirm('Hapus paket "' + pkg.title + '"? Paket akan disembunyikan dari homepage dan katalog (soft delete).')) return;
       try {
         await api('/api/admin/packages/' + encodeURIComponent(pkg.id), { method: 'DELETE' });
-        showNotice('Paket "' + pkg.title + '" dihapus.');
+        showNotice('Paket "' + pkg.title + '" dihapus (soft delete).');
         await muatDashboard();
       } catch (err) {
         showNotice(err.message, true);
@@ -365,6 +365,10 @@
   function renderSchedPackageOptions() {
     const select = document.getElementById('schedPkg');
     const selected = select.value;
+    if (!state.packages.length) {
+      select.innerHTML = '<option value="">Belum ada paket wisata</option>';
+      return;
+    }
     select.innerHTML = state.packages.map((p) =>
       `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('');
     if (selected && state.packages.some((p) => p.id === selected)) select.value = selected;
