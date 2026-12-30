@@ -1,6 +1,6 @@
 # Backend — Halaman Detail Paket Wisata & Roadmap Proyek (Python Flask + MongoDB)
 
-> ⚠️ **Versi lama.** Kontrak final & langkah belajar manual ada di [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md).
+> ⚠️ **Versi lama (arsip belajar).** Kontrak final & langkah belajar manual ada di [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md). Kode helper & route di bagian 3 sudah disinkronkan dengan backend final: `find_package_by_id()` memfilter paket soft-delete, dan `/booking/<id>` merender `data_peserta.html`.
 
 **Bagian:** Backend | **Fase:** 2 (Detail Paket Wisata) | **Target:** 27 Desember 2026 | **Tenggat Akhir Proyek:** 31 Desember 2026  
 **Pasangan Frontend:** [`../frontend/04_detail_paket.md`](../frontend/04_detail_paket.md) | **Panduan Utama:** [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md)
@@ -145,7 +145,7 @@ def find_package_by_id(package_id):
         oid = ObjectId(package_id)
     except (InvalidId, TypeError):
         return None
-    return packages_col.find_one({"_id": oid})
+    return packages_col.find_one({"_id": oid, "is_deleted": {"$ne": True}})
 
 
 # Route halaman Detail Paket (HTML)
@@ -194,10 +194,11 @@ def booking_page(package_id):
     if not selected_schedule:
         return "Jadwal keberangkatan tidak ditemukan.", 400
 
-    return (
-        f"Siap lanjut ke Form Pemesanan (Fase 3) untuk: {pkg['title']} "
-        f"| Jadwal: {selected_schedule['label']} "
-        f"| Sisa {selected_schedule['seats_left']} kursi."
+    return render_template(
+        "data_peserta.html",
+        pkg=pkg,
+        schedule=selected_schedule,
+        nama_user=session.get("nama", "Traveler"),
     )
 ```
 
