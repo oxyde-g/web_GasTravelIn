@@ -8,52 +8,49 @@
 </head>
 <body>
 
-    <!-- navbar atas -->
-     <header class="navbar">
+ <!-- navbar atas -->
+    <header class="navbar">
         <div class="nav-container">
             <!-- kiri logo -->
-             <a href="#beranda" class="nav-brand">
+            <a href="#beranda" class="nav-brand">
                 <div class="logo-box">GT</div>
                 <span>GasTravelIn</span>
             </a>
 
             <!-- tengah menu navigasi -->
-             <nav class="nav-menu">
+            <nav class="nav-menu">
                 <a href="#beranda" class="nav-link active">Beranda</a>
                 <a href="#katalog" class="nav-link">Katalog paket</a>
                 <a href="#" class="nav-link" data-page="Lacak Reservasi">Lacak Reservasi</a>
-                <a href ="#" class="nav-link" data-page="Admin panel">Admin Panel</a>
+                {% if session.get('role') == 'admin' %}
+                <a href="{{ url_for('admin_dashboard') }}" class="nav-link">Admin Panel</a>
+                {% endif %}
+            </nav>
 
-             </nav>
-
-             <!-- profil user -->
-              <button type="button" class="user-pill" id="profileBtn">
-                <span class="avatar-circle">RP</span>
-                <span class="user-name">Rizky Pratama</span>
-              </button>
+            <!-- profil user -->
+            <button type="button" class="user-pill" id="profileBtn">
+                <span class="avatar-circle">{{ ((nama or 'Traveler')[:2])|upper }}</span>
+                <span class="user-name">{{ nama or 'Traveler' }}</span>
+            </button>
         </div>
-     </header>
+    </header>
 
-
-     <!-- Hero banner-->
-      <section class="hero" id="beranda">
+    <!-- Hero banner -->
+    <section class="hero" id="beranda">
         <div class="hero-overlay">
             <div class="hero-content">
                 <h1 class="hero-title">Eksplorasi Keindahan Nusantara</h1>
-                <p class="hero-subtitle"> paket tur terakurasi dengan jadwal pasti, pemandu local terpercaya, dan harga transparan tanpa biaya tersembunyi
-
-                </p>
+                <p class="hero-subtitle">Paket tur terkurasi dengan jadwal pasti, pemandu lokal terpercaya, dan harga transparan tanpa biaya tersembunyi.</p>
             </div>
         </div>
-      </section>
+    </section>
 
-      <!-- kotak pencarian -->
-
-      <section class="search-section">
+    <!-- kotak pencarian -->
+    <section class="search-section">
         <form class="search-card" id="searchForm">
             <div class="search-field">
                 <label for="searchDest">Destinasi</label>
-                <input type="text" id="searchDest" placeholder="Cari Labuan Bajo, Raja Ampat, Bali..."/>
+                <input type="text" id="searchDest" placeholder="Cari Labuan Bajo, Raja Ampat, Bali..." />
             </div>
 
             <div class="search-field">
@@ -76,7 +73,7 @@
             </div>
 
             <div class="search-field">
-                <label for="searchDuration">Durasi </label>
+                <label for="searchDuration">Durasi</label>
                 <select id="searchDuration">
                     <option value="semua">Semua Durasi</option>
                     <option value="2H1M">2H1M</option>
@@ -86,142 +83,126 @@
             </div>
 
             <button type="submit" class="btn-search">Cari Paket</button>
-
-            
         </form>
-      </section>
+    </section>
 
-      <!-- destinasi populer -->
-       <main class="container" id="katalog"> 
+    <!-- destinasi populer -->
+    <main class="container" id="katalog">
         <div class="section-header">
             <h2 class="section-title">Destinasi Populer</h2>
             <button type="button" class="link-all" id="seeAllBtn">
-                Lihat semua paket ({{ total_packages }}) ->
+                Lihat semua paket ({{ total_packages }}) &rarr;
             </button>
         </div>
 
-       <div class="cards-grid" id="packageGrid">
+        <div class="cards-grid" id="packageGrid">
             {% for p in packages %}
-                <article
-                    class="tour-card {% if loop.index > 3 %}extra-card{% endif %}"
-                    data-dest="{{ p.dest_keywords }}"
-                    data-duration="{{ p.duration }}"
-                    data-month="{{ p.month }}"
-                    data-title="{{ p.title }}"
-                    data-location="{{ p.location }} • {{ p.duration }}"
-                    data-price="Rp {{ '{:,.0f}'.format(p.price).replace(',', '.') }}"
-                    data-seats="Sisa {{ p.seats }} kursi"
-                    data-desc="{{ p.description }}"
-                >
-                    <div class="card-image">
-                    <img src="{{ url_for('static', filename='img/' ~ p.image) }}" alt="{{ p.title }}" />
+            <article
+                class="tour-card {% if loop.index > 3 %}extra-card{% endif %}"
+                data-id="{{ p.id }}"
+                data-dest="{{ (p.dest_keywords or p.location)|lower }}"
+                data-duration="{{ p.duration }}"
+                data-month="{{ (p.month or '')|lower }}"
+                data-title="{{ p.title }}"
+                data-location="{{ p.location }} • {{ p.duration }}"
+                data-price="Rp {{ '{:,.0f}'.format(p.price).replace(',', '.') }}"
+                data-seats="{% if p.seats > 0 %}Sisa {{ p.seats }} kursi{% else %}Kursi habis{% endif %}"
+                data-desc="{{ p.description or '' }}"
+            >
+                <div class="card-image">
+                    <img src="{{ url_for('static', filename='img/' ~ (p.image or 'bromo.jpg')) }}" alt="{{ p.title }}" />
                     <span class="seat-badge {% if p.seats <= 3 %}seat-warn{% else %}seat-ok{% endif %}">
-                        Sisa {{ p.seats }} kursi
+                        {% if p.seats > 0 %}Sisa {{ p.seats }} kursi{% else %}Kursi habis{% endif %}
                     </span>
-                    </div>
-                    <div class="card-body">
+                </div>
+                <div class="card-body">
                     <p class="card-meta">{{ p.location }} • {{ p.duration }}</p>
                     <h3 class="card-title">{{ p.title }}</h3>
                     <div class="card-footer">
                         <div>
-                        <span class="price-label">Mulai dari</span>
-                        <p class="price-value">Rp {{ '{:,.0f}'.format(p.price).replace(',', '.') }}</p>
+                            <span class="price-label">Mulai dari</span>
+                            <p class="price-value">Rp {{ '{:,.0f}'.format(p.price).replace(',', '.') }}</p>
                         </div>
-                        <button type="button" class="btn-detail">Detail paket →</button>
+                        <button type="button" class="btn-detail" data-id="{{ p.id }}">Detail paket &rarr;</button>
                     </div>
-                    </div>
-                </article>
+                </div>
+            </article>
             {% endfor %}
         </div>
-         
-        </div>
-        <p id="emptyMsg" class="empty-msg" hidden> Paket yang kamu cari belum ditemukan. Coba ubah kata kunci atau klik "Lihat Semua Paket -> </p>
 
+        <p id="emptyMsg" class="empty-msg"{% if packages %} hidden{% endif %}>
+            {% if packages %}
+            Paket yang kamu cari belum ditemukan. Coba ubah kata kunci atau klik "Lihat semua paket".
+            {% else %}
+            Belum ada paket wisata yang tersedia. Silakan kembali lagi nanti.
+            {% endif %}
+        </p>
 
-        <!-- cara pesan-->
-         <section class="steps-section">
-            <h2 class="section-title">Cara Pesan </h2>
+        <!-- cara pesan -->
+        <section class="steps-section">
+            <h2 class="section-title">Cara Pesan</h2>
             <div class="steps-grid">
                 <div class="step-card">
                     <div class="step-num">1</div>
-                    <h3 class="step-title">Pilih Paket & Jadwal</h3>
+                    <h3 class="step-title">Pilih Paket &amp; Jadwal</h3>
                     <p class="step-desc">Telusuri katalog paket tur kami, pilih destinasi favoritmu, dan tentukan jadwal keberangkatan yang sesuai.</p>
                 </div>
                 <div class="step-card">
                     <div class="step-num">2</div>
-                    <h3 class="step-title">Isi data Peserta </h3>
-                    <p class="step-desc"> Masukkan data diri hingga maksimal 10 peserta per pemesanan.</p>
+                    <h3 class="step-title">Isi Data Peserta</h3>
+                    <p class="step-desc">Masukkan data diri hingga maksimal 10 peserta per pemesanan.</p>
                 </div>
-
                 <div class="step-card">
                     <div class="step-num">3</div>
-                    <h3 class="step-title">Bayar & terima E-Tiket </h3>
-                    <p class="step-desc"> Pilih Lunas atau cicilan dengan status Reservasi real-time </p>
-
+                    <h3 class="step-title">Bayar &amp; Terima E-Tiket</h3>
+                    <p class="step-desc">Pilih Lunas atau cicilan dengan status reservasi real-time.</p>
                 </div>
             </div>
-         </section>
+        </section>
+    </main>
 
+    <!-- footer -->
+    <footer class="footer">
+        <div class="footer-container">
+            <div class="footer-grid">
+                <div>
+                    <h4 class="footer-brand">GasTravelIn</h4>
+                    <p class="footer-text">Platform reservasi paket wisata Nusantara dengan jadwal pasti dan harga transparan.</p>
+                </div>
 
-       </main>
+                <div>
+                    <h4 class="footer-heading">Destinasi Populer</h4>
+                    <ul class="footer-links">
+                        <li><a href="#katalog" class="footer-filter" data-keyword="labuan bajo">Labuan Bajo</a></li>
+                        <li><a href="#katalog" class="footer-filter" data-keyword="raja ampat">Raja Ampat</a></li>
+                        <li><a href="#katalog" class="footer-filter" data-keyword="nusa penida">Nusa Penida</a></li>
+                    </ul>
+                </div>
 
-       <!--footer -->
-       <footer class="footer">
-    <div class="footer-container">
-        <div class="footer-grid">
-            <div>
-                <h4 class="footer-brand">GasTravelIn</h4>
-                <p class="footer-text">Platform reservasi paket wisata Nusantara dengan jadwal pasti dan harga transparan.</p>
+                <div>
+                    <h4 class="footer-heading">Layanan</h4>
+                    <ul class="footer-links">
+                        <li><a href="#katalog">Katalog Paket</a></li>
+                        <li><a href="#" data-page="Lacak Reservasi">Lacak Reservasi</a></li>
+                        <li><a href="#" data-page="Kebijakan Pembatalan">Kebijakan Pembatalan</a></li>
+                    </ul>
+                </div>
+
+                <div>
+                    <h4 class="footer-heading">Kontak</h4>
+                    <ul class="footer-links">
+                        <li>halo@gastravelin.id</li>
+                        <li>+62 812-3456-7890</li>
+                    </ul>
+                </div>
             </div>
 
-            <div>
-                <h4 class="footer-heading">Destinasi Populer</h4>
-                <ul class="footer-links">
-                    <li><a href="#katalog" class="footer-filter" data-keyword="labuan bajo">Labuan Bajo</a></li>
-                    <li><a href="#katalog" class="footer-filter" data-keyword="raja ampat">Raja Ampat</a></li>
-                    <li><a href="#katalog" class="footer-filter" data-keyword="nusa penida">Nusa Penida</a></li>
-                </ul>
+            <div class="footer-bottom">
+                <span>&copy; 2026 GasTravelIn. Seluruh hak cipta dilindungi.</span>
             </div>
-
-            <div>
-                <h4 class="footer-heading">Layanan</h4>
-                <ul class="footer-links">
-                    <li><a href="#katalog">Katalog Paket</a></li>
-                    <li><a href="#" data-page="Lacak Reservasi">Lacak Reservasi</a></li>
-                    <li><a href="#" data-page="Kebijakan Pembatalan">Kebijakan Pembatalan</a></li>
-                </ul>
-            </div>
-
-            <div>
-                <h4 class="footer-heading">Kontak</h4>
-                <ul class="footer-links">
-                    <li>halo@gastravelin.id</li>
-                    <li>+62 812-3456-7890</li>
-                </ul>
-            </div>
-        </div> <!-- ini baru nutup .footer-grid -->
-
-        <div class="footer-bottom">
-            <span>© 2026 GasTravelIn. Seluruh hak cipta dilindungi.</span>
         </div>
-    </div> <!-- ini baru nutup .footer-container -->
-</footer>
-       <div class="modal-backdrop" id="detailModal" hidden>
-    <div class="modal-box">
-      <button type="button" class="modal-close" id="closeModalBtn">×</button>
-      <span class="seat-badge seat-ok" id="modalSeats">Sisa kursi</span>
-      <p class="card-meta" id="modalLocation" style="margin-top: 10px;"></p>
-      <h3 class="modal-title" id="modalTitle"></h3>
-      <p class="modal-desc" id="modalDesc"></p>
-      <div class="modal-actions">
-        <div>
-          <span class="price-label">Mulai dari</span>
-          <p class="price-value" id="modalPrice"></p>
-        </div>
-        <button type="button" class="btn-search" id="bookNowBtn">Pesan Sekarang</button>
-      </div>
-    </div>
-  </div>
+    </footer>
+
 
   <script src="../static/js/homepage.js"></script>
 
