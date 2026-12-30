@@ -1,6 +1,6 @@
 # Backend Homepage & CRUD Paket Wisata — Python Flask + MongoDB
 
-> ⚠️ **Versi lama.** Kontrak final & langkah belajar manual ada di [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md).
+> ⚠️ **Versi lama (arsip belajar).** Kontrak final & langkah belajar manual ada di [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md). Kode route di bagian 3 di bawah sudah disinkronkan dengan backend final (termasuk **soft delete** `is_deleted`); detail admin lengkap ada di [`06_admin_dashboard.md`](06_admin_dashboard.md).
 
 **Bagian:** Backend | **Fase:** 2 (Homepage & CRUD Paket Wisata) | **Target:** 27 Desember 2026 | **Tenggat Akhir Proyek:** 31 Desember 2026  
 **Pasangan Frontend:** [`../frontend/03_homepage.md`](../frontend/03_homepage.md) | **Panduan Utama:** [`../PANDUAN_BELAJAR_MANUAL.md`](../PANDUAN_BELAJAR_MANUAL.md)
@@ -188,16 +188,24 @@ python3 seed_packages.py
 
 ## 3. Penambahan Route di `app.py`
 
-Tambahkan import `ObjectId` dan koleksi `packages_col`, lalu tambahkan route berikut ke `app.py`:
+Pastikan import dan collection berikut sudah ada di `app.py`:
 
 ```python
 from datetime import datetime, timezone
-from bson import ObjectId
+from functools import wraps
+from bson.objectid import ObjectId
+from bson.errors import InvalidId
+from pymongo import ReturnDocument
 
 packages_col = db["packages"]
+bookings_col = db["bookings"]
+audit_col = db["audit_logs"]
+```
 
+Helper `admin_api_required`, `to_int`, `catat_log`, dan konstanta status booking ada di [`06_admin_dashboard.md`](06_admin_dashboard.md) bagian 0. Kode route di bawah ini sudah versi final: semua query paket memfilter `is_deleted != true`, `POST` membuat paket dengan `is_deleted: false` + jadwal default, `DELETE` melakukan **soft delete** (bukan `delete_one`), dan setiap mutasi admin dicatat ke audit log.
 
-# Helper: ubah dokumen MongoDB menjadi dict JSON-friendly
+```python
+# helper
 def serialize_package(doc):
     return {
         "id": str(doc["_id"]),
@@ -213,89 +221,267 @@ def serialize_package(doc):
         "is_popular": doc.get("is_popular", False),
     }
 
+def serialize_package_detail(doc):
+    """Ubah dokumen MongoDB menjadi dictionary yang aman untuk template & JSON."""
+    if not doc:
+        return None
 
-# 1. Render Homepage Dinamis dari MongoDB (menggantikan /dashboard sebelumnya)
+    image_default = doc.get("image", "labuan_bajo.jpg")
+    gallery = doc.get("gallery") or [image_default, image_default, image_default]
+    while len(gallery) < 3:
+        gallery.append(image_default)
+
+    return {
+        "id": str(doc["_id"]),
+        "title": doc.get("title", ""),
+        "location": doc.get("location", ""),
+        "duration": doc.get("duration", ""),
+        "duration_label": doc.get("duration_label") or doc.get("duration", ""),
+        "price": int(doc.get("price", 0)),
+        "seats": int(doc.get("seats", 0)),
+        "image": image_default,
+        "gallery": gallery[:3],
+        "description": doc.get("description", ""),
+        "highlights": doc.get("highlights", []),
+        "itinerary": doc.get("itinerary", []),
+        "schedules": doc.get("schedules", [
+            {
+                "id": "default",
+                "label": "Jadwal Menyesuaikan",
+                "seats_left": int(doc.get("seats", 0)),
+            }
+        ]),
+    }
+
+
+def find_package_by_id(package_id):
+    """Cari paket berdasarkan ObjectId MongoDB, cegah crash jika ID tidak valid."""
+    try:
+        oid = ObjectId(package_id)
+    except (InvalidId, TypeError):
+        return None
+    return packages_col.find_one({"_id": oid, "is_deleted": {"$ne": True}})
+
+
 @app.route("/dashboard")
 def user_dashboard():
     if "user_id" not in session:
         return redirect(url_for("login_page"))
-
-    semua_paket = [serialize_package(p) for p in packages_col.find()]
+    semua_paket = [
+        serialize_package(p)
+        for p in packages_col.find({"is_deleted": {"$ne": True}})
+    ]
     return render_template(
         "homepage.html",
-        nama_user=session.get("nama"),
+        nama=session.get("nama"),
         packages=semua_paket,
-        total_packages=len(semua_paket),
+        total_packages=len(semua_paket)
     )
 
 
-# 2. API Publik: Ambil & filter paket wisata
 @app.route("/api/packages", methods=["GET"])
-def api_get_packages():
-    keyword = (request.args.get("dest") or "").strip().lower()
+def get_packages():
+    keyword = request.args.get("dest", "").strip().lower()
     month = request.args.get("month") or "semua"
     duration = request.args.get("duration") or "semua"
 
-    query = {}
+    query = {"is_deleted": {"$ne": True}}
     if keyword:
         query["dest_keywords"] = {"$regex": keyword, "$options": "i"}
     if month != "semua":
-        query["month"] = month
+        query["month"] = {"$regex": f"^{month}$", "$options": "i"}
     if duration != "semua":
         query["duration"] = duration
 
     hasil = [serialize_package(p) for p in packages_col.find(query)]
+
     return jsonify({"total": len(hasil), "packages": hasil}), 200
 
+# ============================================================
+# API ADMIN — PAKET (CRUD + SOFT DELETE)
+# ============================================================
 
-# 3. API Admin: Tambah Paket Baru (WAJIB role == "admin")
 @app.route("/api/admin/packages", methods=["POST"])
+@admin_api_required
 def api_create_package():
-    if session.get("role") != "admin":
-        return jsonify({"message": "Akses ditolak: khusus Admin."}), 403
+    data = request.get_json(silent=True) or {}
 
-    data = request.get_json() or {}
-    wajib = ("title", "location", "duration", "month", "price", "seats")
-    if any(not data.get(k) for k in wajib):
-        return jsonify({"message": "Semua kolom wajib diisi."}), 400
+    title = (data.get("title") or "").strip()
+    location = (data.get("location") or "").strip()
+    duration = (data.get("duration") or "").strip()
+    month = (data.get("month") or "").strip().lower()
+    price = to_int(data.get("price"))
+    seats = to_int(data.get("seats"))
 
+    if not title or not location or not duration or not month:
+        return jsonify({"message": "Nama paket, destinasi, durasi, dan bulan wajib diisi."}), 400
+    if price is None or price <= 0:
+        return jsonify({"message": "Harga paket harus berupa angka lebih dari 0."}), 400
+    if seats is None or seats < 1:
+        return jsonify({"message": "Kapasitas kursi minimal 1."}), 400
+
+    image = (data.get("image") or "labuan_bajo.jpg").strip() or "labuan_bajo.jpg"
+
+    schedules = data.get("schedules")
+    if not isinstance(schedules, list) or not schedules:
+        slug = "".join(ch if ch.isalnum() else "-" for ch in title.lower()).strip("-")[:24] or "paket"
+        schedules = [{
+            "id": f"sch-{slug}-{int(datetime.now(timezone.utc).timestamp())}",
+            "label": (data.get("schedule_label") or month.title()),
+            "seats_total": seats,
+            "seats_left": seats,
+        }]
+
+    gallery = data.get("gallery") if isinstance(data.get("gallery"), list) else []
+    if not gallery:
+        gallery = [image, image, image]
+    while len(gallery) < 3:
+        gallery.append(image)
+
+    now = datetime.now(timezone.utc)
     dokumen_baru = {
-        "title": data["title"].strip(),
-        "location": data["location"].strip(),
-        "duration": data["duration"].strip(),
-        "month": data["month"].strip().lower(),
-        "price": int(data["price"]),
-        "seats": int(data["seats"]),
-        "image": data.get("image", "bromo.jpg"),
-        "dest_keywords": f"{data['title']} {data['location']}".lower(),
-        "description": data.get("description", "").strip(),
+        "title": title,
+        "location": location,
+        "duration": duration,
+        "duration_label": data.get("duration_label") or duration,
+        "month": month,
+        "price": price,
+        "seats": seats,
+        "image": image,
+        "gallery": gallery[:3],
+        "dest_keywords": (data.get("dest_keywords") or f"{title} {location}").lower(),
+        "description": data.get("description") or "",
+        "highlights": data.get("highlights") if isinstance(data.get("highlights"), list) else [],
+        "itinerary": data.get("itinerary") if isinstance(data.get("itinerary"), list) else [],
+        "schedules": schedules,
         "is_popular": bool(data.get("is_popular", False)),
-        "created_at": datetime.now(timezone.utc),
+        # penanda soft delete
+        "is_deleted": False,
+        "deleted_at": None,
+        "created_at": now,
+        "updated_at": now,
     }
 
     inserted = packages_col.insert_one(dokumen_baru)
+    catat_log("tambah_paket", title)
+
     return jsonify({
-        "message": "Paket berhasil ditambahkan.",
+        "message": "Paket wisata berhasil ditambahkan.",
         "id": str(inserted.inserted_id),
+        "package_id": str(inserted.inserted_id),
     }), 201
 
 
-# 4. API Admin: Hapus Paket (WAJIB role == "admin")
-@app.route("/api/admin/packages/<package_id>", methods=["DELETE"])
-def api_delete_package(package_id):
-    if session.get("role") != "admin":
-        return jsonify({"message": "Akses ditolak: khusus Admin."}), 403
-
+@app.route("/api/admin/packages/<package_id>", methods=["PUT"])
+@admin_api_required
+def api_admin_update_package(package_id):
     try:
         oid = ObjectId(package_id)
-    except Exception:
+    except (InvalidId, TypeError):
         return jsonify({"message": "ID paket tidak valid."}), 400
 
-    hasil = packages_col.delete_one({"_id": oid})
-    if hasil.deleted_count == 0:
-        return jsonify({"message": "Paket tidak ditemukan."}), 404
+    doc = packages_col.find_one({"_id": oid, "is_deleted": {"$ne": True}})
+    if not doc:
+        return jsonify({"message": "Paket wisata tidak ditemukan."}), 404
 
-    return jsonify({"message": "Paket berhasil dihapus."}), 200
+    data = request.get_json(silent=True) or {}
+    updates = {}
+
+    for field in ("title", "location", "duration", "month", "image",
+                  "description", "duration_label", "dest_keywords"):
+        if field in data:
+            value = str(data.get(field) or "").strip()
+            if field == "month":
+                value = value.lower()
+            if field in ("title", "location", "duration", "month") and not value:
+                return jsonify({"message": f"Field {field} tidak boleh kosong."}), 400
+            updates[field] = value
+
+    if "price" in data:
+        price = to_int(data.get("price"))
+        if price is None or price <= 0:
+            return jsonify({"message": "Harga paket harus berupa angka lebih dari 0."}), 400
+        updates["price"] = price
+
+    if "seats" in data:
+        seats = to_int(data.get("seats"))
+        if seats is None or seats < 1:
+            return jsonify({"message": "Kapasitas kursi minimal 1."}), 400
+        updates["seats"] = seats
+
+    if "is_popular" in data:
+        updates["is_popular"] = bool(data.get("is_popular"))
+
+    for field in ("gallery", "highlights", "itinerary", "schedules"):
+        if field in data:
+            if not isinstance(data[field], list):
+                return jsonify({"message": f"Field {field} harus berupa list."}), 400
+            updates[field] = data[field]
+
+    if ("title" in updates or "location" in updates) and "dest_keywords" not in updates:
+        judul = updates.get("title", doc.get("title", ""))
+        lokasi = updates.get("location", doc.get("location", ""))
+        updates["dest_keywords"] = f"{judul} {lokasi}".lower()
+
+    if not updates:
+        return jsonify({"message": "Tidak ada data yang dikirim untuk diubah."}), 400
+
+    updates["updated_at"] = datetime.now(timezone.utc)
+    result = packages_col.update_one(
+        {"_id": oid, "is_deleted": {"$ne": True}},
+        {"$set": updates},
+    )
+    if result.matched_count == 0:
+        return jsonify({"message": "Paket wisata tidak ditemukan."}), 404
+
+    catat_log("edit_paket", updates.get("title") or doc.get("title") or package_id)
+    return jsonify({"message": "Paket wisata berhasil diperbarui."}), 200
+
+
+@app.route("/api/admin/packages/<package_id>", methods=["DELETE"])
+@admin_api_required
+def api_delete_package(package_id):
+    try:
+        oid = ObjectId(package_id)
+    except (InvalidId, TypeError):
+        return jsonify({"message": "ID paket tidak valid."}), 400
+
+    doc = packages_col.find_one(
+        {"_id": oid, "is_deleted": {"$ne": True}},
+        {"title": 1},
+    )
+    if not doc:
+        return jsonify({"message": "Paket wisata tidak ditemukan."}), 404
+
+    # Tolak soft delete kalau masih ada booking aktif.
+    booking_aktif = bookings_col.count_documents({
+        "package_id": package_id,
+        "status": {
+            "$in": [
+                "menunggu_pembayaran", "Menunggu Pembayaran",
+                "dp", "DP 30%",
+                "lunas", "Lunas",
+            ]
+        },
+    })
+    if booking_aktif > 0:
+        return jsonify({
+            "message": "Paket tidak bisa dihapus karena masih ada booking aktif."
+        }), 409
+
+    now = datetime.now(timezone.utc)
+    packages_col.update_one(
+        {"_id": oid, "is_deleted": {"$ne": True}},
+        {"$set": {
+            "is_deleted": True,
+            "deleted_at": now,
+            "updated_at": now,
+        }},
+    )
+
+    judul = doc.get("title") or package_id
+    catat_log("hapus_paket", judul, "Soft delete")
+    return jsonify({"message": "Paket wisata berhasil dihapus."}), 200
 ```
 
 ---
@@ -356,6 +542,6 @@ Ganti 8 blok `<article>` manual menjadi **1 loop Jinja** ini:
 | :--- | :--- | :--- |
 | Tampil awal Homepage | `GET /dashboard` | Menampilkan 3 kartu awal + tombol **`Lihat Semua Paket (8) →`** |
 | Tambah paket dari Admin | `POST /api/admin/packages` | Data tersimpan di MongoDB; jumlah di Homepage otomatis jadi `(9)` |
-| Hapus paket dari Admin | `DELETE /api/admin/packages/<id>` | Data terhapus dari MongoDB; kartu langsung hilang dari Homepage |
+| Hapus paket dari Admin | `DELETE /api/admin/packages/<id>` | Soft delete (`is_deleted: true`, `deleted_at` terisi); dokumen tetap di MongoDB; kartu hilang dari Homepage |
 | User biasa coba hapus paket | `DELETE /api/admin/packages/<id>` (role `user`) | Ditolak server dengan **`403 Forbidden`** |
 | Cari via API | `GET /api/packages?dest=raja` | Mengembalikan JSON paket Raja Ampat |

@@ -10,7 +10,7 @@
 
 ## Yang dipelajari
 - Proteksi role di route halaman & API (JSON `403`, bukan redirect HTML).
-- CRUD MongoDB dari body JSON: `insert_one`, `update_one`, `delete_one`.
+- CRUD MongoDB dari body JSON: `insert_one`, `update_one`, dan soft delete (`update_one` set `is_deleted: true`); `delete_one` hanya untuk hapus akun pelanggan.
 - Query statistik sederhana + aggregation `$group` / `$sum`.
 - Validasi `ObjectId` agar ID ngawur tidak bikin crash `500`.
 - Sinkronisasi status booking dengan data `payment` dan stok kursi jadwal.
@@ -43,11 +43,12 @@ Perbaiki juga helper lama yang masih typo di `app.py` (dipakai route admin nanti
 
 ```python
 def find_package_by_id(package_id):
+    """Cari paket aktif (belum di-soft-delete) berdasarkan ObjectId MongoDB."""
     try:
         oid = ObjectId(package_id)
-    except (InvalidId, TypeError):   # bukan InvalidID
+    except (InvalidId, TypeError):
         return None
-    return packages_col.find_one({"_id": oid})   # bukan package_col
+    return packages_col.find_one({"_id": oid, "is_deleted": {"$ne": True}})
 ```
 
 Pastikan `GET /api/packages` sudah ada dari Fase 2 (lihat [`03_homepage.md`](03_homepage.md)). Bentuk response-nya harus:
@@ -63,33 +64,66 @@ Pastikan `GET /api/packages` sudah ada dari Fase 2 (lihat [`03_homepage.md`](03_
 
 > Frontend admin memanggil `GET /api/packages` tanpa query dan membaca `response.packages`. Field `id` wajib string (bukan `_id` ObjectId).
 
-### Helper baru: proteksi admin, konversi angka, serialisasi booking
+### Helper baru: proteksi admin, konversi angka, normalisasi status, serialisasi booking
+
+Salin helper berikut (juga dipakai modul booking/pembayaran):
 
 ```python
-def admin_api_required(f):
-    """Decorator: semua API admin wajib role admin, kalau tidak 403 JSON."""
-    @wraps(f)
+VALID_BOOKING_STATUSES = {
+    "menunggu_pembayaran", "dp", "lunas", "sudah_berangkat", "batal",
+}
+
+BOOKING_STATUS_ALIASES = {
+    "menunggu_pembayaran": ["menunggu_pembayaran", "Menunggu Pembayaran"],
+    "dp": ["dp", "DP 30%"],
+    "lunas": ["lunas", "Lunas"],
+    "sudah_berangkat": ["sudah_berangkat", "Sudah Berangkat"],
+    "batal": ["batal", "Dibatalkan"],
+}
+
+
+def admin_api_required(fn):
+    """Semua API admin wajib login dengan role admin; kalau tidak -> 403 JSON."""
+    @wraps(fn)
     def wrapper(*args, **kwargs):
-        if session.get("role") != "admin":
+        if "user_id" not in session or session.get("role") != "admin":
             return jsonify({"message": "Akses ditolak: khusus Admin."}), 403
-        return f(*args, **kwargs)
+        return fn(*args, **kwargs)
     return wrapper
 
 
 def to_int(value):
-    """Ubah angka atau string '2.500.000' menjadi int; gagal -> None."""
+    """Ubah angka / string '2.500.000' menjadi int; gagal -> None."""
     if isinstance(value, bool):
         return None
+    if isinstance(value, (int, float)):
+        return int(value)
     if isinstance(value, str):
         value = value.replace(".", "").replace(",", "").strip()
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return None
+        try:
+            return int(value)
+        except ValueError:
+            return None
+    return None
 
 
 def iso_or_none(value):
     return value.isoformat() if isinstance(value, datetime) else value
+
+
+def normalize_booking_status(value):
+    value = value or "menunggu_pembayaran"
+    for canonical, aliases in BOOKING_STATUS_ALIASES.items():
+        if value in aliases:
+            return canonical
+    return value
+
+
+def format_deadline(value):
+    """Format batas pembayaran agar enak dibaca di halaman pembayaran."""
+    if isinstance(value, datetime):
+        return value.strftime("%d-%m-%Y %H:%M UTC")
+    return value
 
 
 def serialize_booking(doc):
@@ -123,11 +157,24 @@ def serialize_booking(doc):
         "service_fee": int(doc.get("service_fee", 0)),
         "payment": payment,
         "payment_history": history,
-        "status": doc.get("status", "menunggu_pembayaran"),
+        "status": normalize_booking_status(doc.get("status")),
+        "deadline": format_deadline(doc.get("deadline")),
         "admin_note": doc.get("admin_note", ""),
         "created_at": iso_or_none(doc.get("created_at")),
         "updated_at": iso_or_none(doc.get("updated_at")),
     }
+
+
+def catat_log(aksi, target, alasan=""):
+    """Simpan log audit setelah mutasi admin berhasil."""
+    audit_col.insert_one({
+        "admin_id": str(session.get("user_id", "")),
+        "admin_nama": session.get("nama", "Admin"),
+        "aksi": aksi,
+        "target": str(target),
+        "alasan": (alasan or "").strip(),
+        "created_at": datetime.now(timezone.utc),
+    })
 ```
 
 ## 1. Route & API
@@ -139,7 +186,7 @@ def serialize_booking(doc):
 | `GET` | `/api/packages` | publik/login | List paket (sudah ada, dipakai ulang) |
 | `POST` | `/api/admin/packages` | admin | Tambah paket |
 | `PUT` | `/api/admin/packages/<id>` | admin | Edit paket |
-| `DELETE` | `/api/admin/packages/<id>` | admin | Hapus paket |
+| `DELETE` | `/api/admin/packages/<id>` | admin | Soft delete paket (set `is_deleted: true`, bukan hapus fisik) |
 | `GET` | `/api/admin/bookings` | admin | List semua booking (opsional `?status=`) |
 | `PATCH` | `/api/admin/bookings/<booking_code>/status` | admin | Ubah status booking |
 | `GET` | `/api/admin/schedules` | admin | List semua jadwal dari seluruh paket (flatten) |
@@ -162,7 +209,7 @@ VALID_BOOKING_STATUSES = {
 ## 2. Halaman `GET /admin/dashboard`
 
 - Belum login → redirect `/login`.
-- Login tapi bukan admin → `403` (atau redirect `/dashboard` dengan pesan; pilih satu, jangan render halaman admin).
+- Login tapi bukan admin → redirect `/dashboard` (jangan render halaman admin). API admin tetap membalas `403` JSON.
 - Admin → render `admin.html` dengan `nama_admin` dari session.
 
 ```python
@@ -171,37 +218,36 @@ def admin_dashboard():
     if "user_id" not in session:
         return redirect(url_for("login_page"))
     if session.get("role") != "admin":
-        return "Akses ditolak: halaman ini khusus Admin.", 403
+        return redirect(url_for("user_dashboard"))
 
-    return render_template(
-        "admin.html",
-        nama_admin=session.get("nama", "Admin"),
-    )
+    return render_template("admin.html", nama=session.get("nama"))
 ```
 
-> Route lama di `app.py` saat ini me-redirect non-admin ke `user_dashboard` dan mengirim `nama`. Silakan sesuaikan dengan contoh di atas; template `admin.html` sudah punya fallback `nama_admin or nama_user or nama or 'Admin'`, jadi variabel `nama` tetap aman.
+> Contoh di atas sama dengan `app.py` final: non-admin di-redirect ke `user_dashboard`, template `admin.html` memakai `nama`. Proteksi API admin tetap `403` JSON lewat `@admin_api_required`.
 
 ## 3. `GET /api/admin/stats`
 
 Hitung langsung dari MongoDB:
 
-- `total_packages` → jumlah dokumen `packages`
+- `total_packages` → jumlah dokumen `packages` yang **belum di-soft-delete** (`is_deleted != true`)
 - `total_bookings` → jumlah dokumen `bookings`
-- `pending_bookings` → booking berstatus `menunggu_pembayaran`
-- `total_revenue` → jumlah `payment.amount_paid` untuk booking yang **bukan** `batal`
+- `pending_bookings` → booking berstatus `menunggu_pembayaran` (termasuk data lama `"Menunggu Pembayaran"`)
+- `total_revenue` → jumlah `payment.amount_paid` untuk booking yang **bukan** `batal` (termasuk data lama `"Dibatalkan"`)
 - `total_customers` → jumlah user dengan `role == "user"` (dipakai KPI Total Pelanggan)
-- `total_logs` → jumlah dokumen `audit_logs` (kalau collection belum ada, kembalikan `0`)
+- `total_logs` → jumlah dokumen `audit_logs` (0 kalau belum ada)
 
 ```python
 @app.route("/api/admin/stats", methods=["GET"])
 @admin_api_required
 def api_admin_stats():
-    total_packages = packages_col.count_documents({})
+    total_packages = packages_col.count_documents({"is_deleted": {"$ne": True}})
     total_bookings = bookings_col.count_documents({})
-    pending_bookings = bookings_col.count_documents({"status": "menunggu_pembayaran"})
+    pending_bookings = bookings_col.count_documents({
+        "status": {"$in": ["menunggu_pembayaran", "Menunggu Pembayaran"]}
+    })
 
     pipeline = [
-        {"$match": {"status": {"$ne": "batal"}}},
+        {"$match": {"status": {"$nin": ["batal", "Dibatalkan"]}}},
         {"$group": {
             "_id": None,
             "total": {"$sum": {"$ifNull": ["$payment.amount_paid", 0]}},
@@ -210,16 +256,13 @@ def api_admin_stats():
     hasil = list(bookings_col.aggregate(pipeline))
     total_revenue = int(hasil[0]["total"]) if hasil else 0
 
-    total_customers = users_col.count_documents({"role": "user"})
-    total_logs = db["audit_logs"].count_documents({})  # 0 kalau collection belum ada
-
     return jsonify({
         "total_packages": total_packages,
         "total_bookings": total_bookings,
         "total_revenue": total_revenue,
         "pending_bookings": pending_bookings,
-        "total_customers": total_customers,
-        "total_logs": total_logs,
+        "total_customers": users_col.count_documents({"role": "user"}),
+        "total_logs": audit_col.count_documents({}),
     }), 200
 ```
 
@@ -236,13 +279,14 @@ Contoh response:
 }
 ```
 
-> `$ifNull` dipakai supaya dokumen lama yang belum punya `payment.amount_paid` tidak bikin error agregasi. Booking `batal` tidak dihitung pendapatan.
+> `$ifNull` dipakai supaya dokumen lama yang belum punya `payment.amount_paid` tidak bikin error agregasi. Booking `batal` tidak dihitung pendapatan, dan paket ter-soft-delete tidak dihitung di `total_packages`.
 
 ## 4. `GET /api/packages` (dipakai ulang)
 
 Tidak perlu route baru. Pakai route publik dari [`03_homepage.md`](03_homepage.md) (`api_get_packages`) tanpa query parameter. Yang penting untuk frontend admin:
 
 - Response harus `{ "total": n, "packages": [...] }`.
+- **Wajib filter `is_deleted != true`** supaya paket yang sudah dihapus tidak muncul di tabel admin.
 - Setiap paket punya `id` (string), `title`, `location`, `duration`, `month`, `price` (angka), `seats` (angka), `is_popular`.
 
 Kalau route itu belum dibuat sama sekali, minimal:
@@ -250,11 +294,12 @@ Kalau route itu belum dibuat sama sekali, minimal:
 ```python
 @app.route("/api/packages", methods=["GET"])
 def api_get_packages():
-    hasil = [serialize_package(p) for p in packages_col.find()]
+    query = {"is_deleted": {"$ne": True}}
+    hasil = [serialize_package(p) for p in packages_col.find(query)]
     return jsonify({"total": len(hasil), "packages": hasil}), 200
 ```
 
-> Kalau versi lengkap di `03_homepage.md` sudah ada (dengan filter `dest`, `month`, `duration`), pakai versi itu — panggilan tanpa query otomatis mengembalikan semua paket.
+> Kalau versi lengkap di `03_homepage.md` sudah ada (dengan filter `dest`, `month`, `duration`), pastikan query dasarnya `{"is_deleted": {"$ne": True}}` dan filter bulan memakai regex case-insensitive.
 
 ## 5. `POST /api/admin/packages` — Tambah Paket
 
@@ -262,23 +307,25 @@ Validasi server:
 
 | Field | Aturan |
 | :--- | :--- |
-| `title`, `location`, `duration`, `month` | string wajib, tidak kosong setelah `strip()` |
+| `title`, `location`, `duration`, `month` | string wajib, tidak kosong setelah `strip()`; `month` disimpan lowercase |
 | `price` | wajib, angka > 0 (terima `2500000` atau `"2.500.000"`) |
 | `seats` | wajib, integer ≥ 1 |
 | `image` | opsional, default `labuan_bajo.jpg` (pastikan file ada di `static/img/`) |
 | `description`, `highlights`, `itinerary`, `gallery` | opsional, beri default aman |
 | `schedules` | opsional; kalau kosong **wajib buat 1 jadwal default** dengan `seats_left = seats` supaya halaman detail & booking tidak error |
 
+Field soft delete diset saat paket dibuat: `is_deleted: False`, `deleted_at: None`. Setelah insert, panggil `catat_log("tambah_paket", title)`.
+
 ```python
 @app.route("/api/admin/packages", methods=["POST"])
 @admin_api_required
-def api_admin_create_package():
+def api_create_package():
     data = request.get_json(silent=True) or {}
 
     title = (data.get("title") or "").strip()
     location = (data.get("location") or "").strip()
     duration = (data.get("duration") or "").strip()
-    month = (data.get("month") or "").strip()
+    month = (data.get("month") or "").strip().lower()
     price = to_int(data.get("price"))
     seats = to_int(data.get("seats"))
 
@@ -289,7 +336,7 @@ def api_admin_create_package():
     if seats is None or seats < 1:
         return jsonify({"message": "Kapasitas kursi minimal 1."}), 400
 
-    image = (data.get("image") or "labuan_bajo.jpg").strip()
+    image = (data.get("image") or "labuan_bajo.jpg").strip() or "labuan_bajo.jpg"
 
     schedules = data.get("schedules")
     if not isinstance(schedules, list) or not schedules:
@@ -297,6 +344,7 @@ def api_admin_create_package():
         schedules = [{
             "id": f"sch-{slug}-{int(datetime.now(timezone.utc).timestamp())}",
             "label": (data.get("schedule_label") or month.title()),
+            "seats_total": seats,
             "seats_left": seats,
         }]
 
@@ -307,11 +355,11 @@ def api_admin_create_package():
         gallery.append(image)
 
     now = datetime.now(timezone.utc)
-    doc = {
+    dokumen_baru = {
         "title": title,
         "location": location,
         "duration": duration,
-        "duration_label": (data.get("duration_label") or duration),
+        "duration_label": data.get("duration_label") or duration,
         "month": month,
         "price": price,
         "seats": seats,
@@ -323,14 +371,20 @@ def api_admin_create_package():
         "itinerary": data.get("itinerary") if isinstance(data.get("itinerary"), list) else [],
         "schedules": schedules,
         "is_popular": bool(data.get("is_popular", False)),
+        # penanda soft delete
+        "is_deleted": False,
+        "deleted_at": None,
         "created_at": now,
         "updated_at": now,
     }
 
-    result = packages_col.insert_one(doc)
+    inserted = packages_col.insert_one(dokumen_baru)
+    catat_log("tambah_paket", title)
+
     return jsonify({
         "message": "Paket wisata berhasil ditambahkan.",
-        "id": str(result.inserted_id),
+        "id": str(inserted.inserted_id),
+        "package_id": str(inserted.inserted_id),
     }), 201
 ```
 
@@ -350,7 +404,7 @@ Contoh body dari `admin.js`:
 Response `201`:
 
 ```json
-{"message": "Paket wisata berhasil ditambahkan.", "id": "665f..."}
+{"message": "Paket wisata berhasil ditambahkan.", "id": "665f...", "package_id": "665f..."}
 ```
 
 > **Penting:** `schedules` default di atas wajib ada. Tanpa itu, halaman detail & booking tidak menemukan jadwal. Frontend admin tidak mengirim `schedules`, jadi backend yang membuatnya.
@@ -358,9 +412,11 @@ Response `201`:
 ## 6. `PUT /api/admin/packages/<id>` — Edit Paket
 
 - ID tidak valid (`bukan ObjectId`) → `400 { "message": "ID paket tidak valid." }`.
+- Paket tidak ada atau sudah di-soft-delete → `404`.
 - Hanya field yang dikirim yang di-update (`$set`), jadi field lain tidak tertimpa.
-- Kalau paket tidak ada → `404`.
+- Kalau `title`/`location` berubah dan `dest_keywords` tidak dikirim, hitung ulang dari data lama di DB.
 - `schedules` yang sudah ada **jangan ditimpa** kalau field itu tidak dikirim (kursi yang sudah terpakai booking tetap aman).
+- Setelah update, panggil `catat_log("edit_paket", ...)`.
 
 ```python
 @app.route("/api/admin/packages/<package_id>", methods=["PUT"])
@@ -371,13 +427,19 @@ def api_admin_update_package(package_id):
     except (InvalidId, TypeError):
         return jsonify({"message": "ID paket tidak valid."}), 400
 
+    doc = packages_col.find_one({"_id": oid, "is_deleted": {"$ne": True}})
+    if not doc:
+        return jsonify({"message": "Paket wisata tidak ditemukan."}), 404
+
     data = request.get_json(silent=True) or {}
     updates = {}
 
     for field in ("title", "location", "duration", "month", "image",
                   "description", "duration_label", "dest_keywords"):
         if field in data:
-            value = str(data[field] or "").strip()
+            value = str(data.get(field) or "").strip()
+            if field == "month":
+                value = value.lower()
             if field in ("title", "location", "duration", "month") and not value:
                 return jsonify({"message": f"Field {field} tidak boleh kosong."}), 400
             updates[field] = value
@@ -403,68 +465,92 @@ def api_admin_update_package(package_id):
                 return jsonify({"message": f"Field {field} harus berupa list."}), 400
             updates[field] = data[field]
 
-    # Kalau judul/lokasi berubah dan dest_keywords tidak dikirim, hitung ulang.
     if ("title" in updates or "location" in updates) and "dest_keywords" not in updates:
-        lama = packages_col.find_one({"_id": oid}, {"title": 1, "location": 1})
-        if lama:
-            judul = updates.get("title", lama.get("title", ""))
-            lokasi = updates.get("location", lama.get("location", ""))
-            updates["dest_keywords"] = f"{judul} {lokasi}".lower()
+        judul = updates.get("title", doc.get("title", ""))
+        lokasi = updates.get("location", doc.get("location", ""))
+        updates["dest_keywords"] = f"{judul} {lokasi}".lower()
 
     if not updates:
         return jsonify({"message": "Tidak ada data yang dikirim untuk diubah."}), 400
 
     updates["updated_at"] = datetime.now(timezone.utc)
-    result = packages_col.update_one({"_id": oid}, {"$set": updates})
-
+    result = packages_col.update_one(
+        {"_id": oid, "is_deleted": {"$ne": True}},
+        {"$set": updates},
+    )
     if result.matched_count == 0:
         return jsonify({"message": "Paket wisata tidak ditemukan."}), 404
 
+    catat_log("edit_paket", updates.get("title") or doc.get("title") or package_id)
     return jsonify({"message": "Paket wisata berhasil diperbarui."}), 200
 ```
 
-> **Catatan `seats` vs `schedules[].seats_left`:** `seats` di dokumen paket adalah kapasitas ringkasan. Stok yang dipakai saat booking adalah `schedules[].seats_left`. Untuk MVP, update `seats` tidak perlu mengubah `schedules` yang sudah berjalan. Kalau nanti admin mengedit `schedules` langsung, lakukan dengan hati-hati agar tidak merusak booking aktif.
+> **Catatan `seats` vs `schedules[].seats_left`:** `seats` di dokumen paket adalah kapasitas ringkasan. Stok yang dipakai saat booking adalah `schedules[].seats_left`. Untuk MVP, update `seats` tidak perlu mengubah `schedules` yang sudah berjalan.
 
-## 7. `DELETE /api/admin/packages/<id>` — Hapus Paket
+## 7. `DELETE /api/admin/packages/<id>` — Soft Delete Paket
 
 - ID tidak valid → `400`.
-- Tidak ditemukan → `404`.
-- `deleted_count == 1` → `200 { "message": "Paket wisata berhasil dihapus." }`.
+- Paket tidak ditemukan / sudah di-soft-delete → `404`.
+- Tolak `409` kalau masih ada booking aktif (`menunggu_pembayaran`, `dp`, `lunas`, termasuk alias lama).
+- **Bukan `delete_one`:** set `is_deleted: True`, `deleted_at: now`, `updated_at: now`. Dokumen tetap ada di MongoDB.
+- Panggil `catat_log("hapus_paket", judul, "Soft delete")`.
+- Semua query publik/admin/detail/booking/statistik/jadwal wajib memfilter `is_deleted != true`.
 
 ```python
 @app.route("/api/admin/packages/<package_id>", methods=["DELETE"])
 @admin_api_required
-def api_admin_delete_package(package_id):
+def api_delete_package(package_id):
     try:
         oid = ObjectId(package_id)
     except (InvalidId, TypeError):
         return jsonify({"message": "ID paket tidak valid."}), 400
 
-    result = packages_col.delete_one({"_id": oid})
-    if result.deleted_count == 0:
+    doc = packages_col.find_one(
+        {"_id": oid, "is_deleted": {"$ne": True}},
+        {"title": 1},
+    )
+    if not doc:
         return jsonify({"message": "Paket wisata tidak ditemukan."}), 404
 
+    # Tolak soft delete kalau masih ada booking aktif.
+    booking_aktif = bookings_col.count_documents({
+        "package_id": package_id,
+        "status": {
+            "$in": [
+                "menunggu_pembayaran", "Menunggu Pembayaran",
+                "dp", "DP 30%",
+                "lunas", "Lunas",
+            ]
+        },
+    })
+    if booking_aktif > 0:
+        return jsonify({
+            "message": "Paket tidak bisa dihapus karena masih ada booking aktif."
+        }), 409
+
+    now = datetime.now(timezone.utc)
+    packages_col.update_one(
+        {"_id": oid, "is_deleted": {"$ne": True}},
+        {"$set": {
+            "is_deleted": True,
+            "deleted_at": now,
+            "updated_at": now,
+        }},
+    )
+
+    judul = doc.get("title") or package_id
+    catat_log("hapus_paket", judul, "Soft delete")
     return jsonify({"message": "Paket wisata berhasil dihapus."}), 200
 ```
 
-> **Opsional (disarankan kalau waktu cukup):** sebelum hapus, cek booking aktif:
-
-```python
-aktif = bookings_col.count_documents({
-    "package_id": package_id,
-    "status": {"$in": ["menunggu_pembayaran", "dp", "lunas"]},
-})
-if aktif > 0:
-    return jsonify({"message": "Paket tidak bisa dihapus karena masih ada booking aktif."}), 409
-```
-
-Booking historis tetap menyimpan `package_title`, `schedule_label`, `total_price`, dll., jadi tidak ikut terhapus kalau paket dihapus.
+> Booking historis tetap menyimpan `package_title`, `schedule_label`, `total_price`, dll., jadi tidak ikut terhapus. Untuk restore, admin cukup set `is_deleted: false`, `deleted_at: null` lewat endpoint terpisah/manual.
 
 ## 8. `GET /api/admin/bookings` — List Booking
 
-- Query `?status=` opsional; kalau diisi harus salah satu status valid, kalau tidak → `400`.
+- Query `?status=` opsional; kalau diisi harus salah satu status valid (atau alias lama), kalau tidak → `400`.
+- Filter status memakai `BOOKING_STATUS_ALIASES` supaya data lama seperti `"Menunggu Pembayaran"` tetap ikut.
 - Urutkan terbaru: `.sort("created_at", -1)`.
-- Response: `{ "total": n, "bookings": [ ... ] }` dengan tiap booking sudah diserialisasi (`_id` string, tanggal ISO string).
+- Response: `{ "total": n, "bookings": [ ... ] }` dengan tiap booking sudah diserialisasi (`_id` string, status canonical, tanggal ISO string).
 
 ```python
 @app.route("/api/admin/bookings", methods=["GET"])
@@ -474,9 +560,10 @@ def api_admin_list_bookings():
     query = {}
 
     if status:
+        status = normalize_booking_status(status)
         if status not in VALID_BOOKING_STATUSES:
             return jsonify({"message": "Status booking tidak valid."}), 400
-        query["status"] = status
+        query["status"] = {"$in": BOOKING_STATUS_ALIASES[status]}
 
     docs = bookings_col.find(query).sort("created_at", -1)
     bookings = [serialize_booking(doc) for doc in docs]
@@ -505,6 +592,7 @@ Contoh response:
       "payment": {"type": null, "amount_paid": 0, "status": "unpaid", "paid_at": null},
       "payment_history": [],
       "status": "menunggu_pembayaran",
+      "deadline": "31-12-2026 10:00 UTC",
       "created_at": "2026-12-29T10:00:00+00:00",
       "updated_at": "2026-12-29T10:00:00+00:00"
     }
@@ -519,24 +607,24 @@ Contoh response:
 Ini endpoint paling penting. Aturan:
 
 - Body: `{ "status": "...", "alasan": "opsional" }`.
-- `status` wajib salah satu dari `VALID_BOOKING_STATUSES`, kalau tidak → `400`.
+- `status` dinormalisasi lewat `normalize_booking_status()` (alias lama seperti `"Menunggu Pembayaran"` diterima) lalu wajib salah satu dari `VALID_BOOKING_STATUSES`, kalau tidak → `400`.
 - Booking tidak ada → `404`.
 - Booking `batal` bersifat **final** (tidak bisa diubah lagi) → `400`, supaya kursi tidak dikembalikan dua kali.
-- `batal` → kembalikan kursi ke jadwal (`$inc` `schedules.$.seats_left` sebanyak `participant_count`).
+- `batal` → update dengan filter status bukan `batal`/`Dibatalkan`, lalu kembalikan kursi ke jadwal (`$inc` `schedules.$.seats_left` sebanyak `participant_count`) dan catat log `batal_booking`.
 - `dp` → `amount_paid = total_price * 30 // 100`, `payment.status = "dp"`, catat history tipe `"dp"` kalau sebelumnya belum ada pembayaran.
 - `lunas` → `amount_paid = total_price`, `payment.status = "paid"`, `payment.type = "lunas"`, `paid_at = now`:
   - kalau sebelumnya belum bayar → history tipe `"lunas"` sebesar `total_price`.
   - kalau sebelumnya sudah `dp` → history tipe `"pelunasan"` sebesar `total_price - amount_paid`.
 - `sudah_berangkat` → ubah status saja, data `payment` dibiarkan.
 - `menunggu_pembayaran` → hanya untuk booking yang belum dibayar; booking yang sudah `dp`/`lunas` tidak boleh diturunkan (cegah data bayar hilang).
-- `alasan` disimpan ke `admin_note` (opsional; untuk log audit lengkap lihat bagian 10.3).
+- `alasan` disimpan ke `admin_note` (opsional) dan dicatat ke audit log `status_booking` / `batal_booking`.
 
 ```python
 @app.route("/api/admin/bookings/<booking_code>/status", methods=["PATCH"])
 @admin_api_required
 def api_admin_update_booking_status(booking_code):
     data = request.get_json(silent=True) or {}
-    new_status = (data.get("status") or "").strip()
+    new_status = normalize_booking_status((data.get("status") or "").strip())
     alasan = (data.get("alasan") or "").strip()
 
     if new_status not in VALID_BOOKING_STATUSES:
@@ -546,13 +634,11 @@ def api_admin_update_booking_status(booking_code):
     if not booking:
         return jsonify({"message": "Booking tidak ditemukan."}), 404
 
-    old_status = booking.get("status", "menunggu_pembayaran")
+    old_status = normalize_booking_status(booking.get("status"))
     if old_status == "batal":
         return jsonify({"message": "Booking yang sudah batal tidak dapat diubah lagi."}), 400
     if old_status == new_status:
         return jsonify({"message": "Status booking sudah sama."}), 400
-
-    # Jangan turunkan booking yang sudah dibayar ke status belum bayar.
     if new_status == "menunggu_pembayaran" and old_status in ("dp", "lunas", "sudah_berangkat"):
         return jsonify({"message": "Booking yang sudah dibayar tidak dapat dikembalikan ke Menunggu."}), 400
     if new_status == "dp" and old_status in ("lunas", "sudah_berangkat"):
@@ -573,7 +659,8 @@ def api_admin_update_booking_status(booking_code):
 
     if new_status == "dp":
         amount = total_price * 30 // 100
-        if int(payment.get("amount_paid") or 0) == 0:
+        sudah_bayar = int(payment.get("amount_paid") or 0)
+        if sudah_bayar == 0:
             history.append({"type": "dp", "amount": amount, "paid_at": now})
         payment.update({
             "type": "dp",
@@ -604,9 +691,8 @@ def api_admin_update_booking_status(booking_code):
         updates["payment_history"] = history
 
     elif new_status == "batal":
-        # Update dulu dengan filter status != batal supaya kursi tidak dikembalikan dua kali.
         result = bookings_col.update_one(
-            {"booking_code": booking_code, "status": {"$ne": "batal"}},
+            {"booking_code": booking_code, "status": {"$nin": ["batal", "Dibatalkan"]}},
             {"$set": updates},
         )
         if result.modified_count == 0:
@@ -619,22 +705,18 @@ def api_admin_update_booking_status(booking_code):
 
         if oid_paket is not None and participant_count > 0:
             packages_col.update_one(
-                {
-                    "_id": oid_paket,
-                    "schedules.id": booking.get("schedule_id"),
-                },
+                {"_id": oid_paket, "schedules.id": booking.get("schedule_id")},
                 {"$inc": {"schedules.$.seats_left": participant_count}},
             )
 
+        catat_log("batal_booking", booking_code, alasan or "Pembatalan oleh admin")
         return jsonify({
             "message": "Reservasi dibatalkan dan kursi dikembalikan.",
             "status": "batal",
         }), 200
 
-    bookings_col.update_one(
-        {"booking_code": booking_code},
-        {"$set": updates},
-    )
+    bookings_col.update_one({"booking_code": booking_code}, {"$set": updates})
+    catat_log("status_booking", booking_code, alasan or f"{old_status} -> {new_status}")
 
     return jsonify({
         "message": "Status booking berhasil diperbarui.",
@@ -658,7 +740,7 @@ Contoh request & response:
 
 ## 10. Tab Jadwal & Pelanggan + Log Audit (dipakai frontend tab ke-4)
 
-Frontend tab **Jadwal & Pelanggan** dan tabel **Log Audit** sekarang mengikuti desain Stitch (`screens/admin-dashboard/AdminDashboard.html`). Endpoint di bawah ini **wajib ditambahkan** supaya tab tersebut berisi data asli (bukan hardcode). Kalau belum siap, frontend menampilkan empty state, tapi fitur dianggap belum lengkap.
+Frontend tab **Jadwal & Pelanggan** dan tabel **Log Audit** sekarang mengikuti desain Stitch (`screens/admin-dashboard/AdminDashboard.html`). Endpoint di bawah ini **wajib ditambahkan** supaya tab tersebut berisi data asli (bukan hardcode). Semua query jadwal hanya membaca paket dengan `is_deleted != true`.
 
 ### 10.1 Jadwal keberangkatan
 
@@ -666,8 +748,8 @@ Jadwal tetap disimpan sebagai subdocument `packages[].schedules` (jangan buat co
 
 | Method | Endpoint | Body | Efek |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/admin/schedules` | — | Flatten semua `schedules` dari seluruh paket |
-| `POST` | `/api/admin/packages/<id>/schedules` | `{ "label": "17 Des – 19 Des 2026", "seats_left": 12 }` | `$push` ke `schedules` dengan `id` unik |
+| `GET` | `/api/admin/schedules` | — | Flatten semua `schedules` dari paket aktif (`is_deleted != true`) |
+| `POST` | `/api/admin/packages/<id>/schedules` | `{ "label": "17 Des – 19 Des 2026", "seats_left": 12, "seats_total": 12 }` | `$push` ke `schedules` dengan `id` unik + catat log |
 | `DELETE` | `/api/admin/packages/<id>/schedules/<schedule_id>` | — | `$pull` jadwal dari `schedules` |
 
 Response `GET /api/admin/schedules`:
@@ -693,20 +775,21 @@ Aturan:
 - `label` wajib string tidak kosong; `seats_left` wajib integer >= 1 (kalau `seats_total` tidak dikirim, samakan dengan `seats_left`).
 - `schedule_id` unik dalam paket, misalnya `f"sch-{slug}-{acak}"`.
 - Response `POST`: `201 {"message": "Jadwal ditambahkan.", "schedule_id": "..."}`; paket tidak ada → `404`; ID bukan ObjectId → `400`.
-- Sebelum `DELETE`, tolak `409` kalau jadwal masih dipakai booking aktif:
+- Sebelum `DELETE`, tolak `409` kalau jadwal masih dipakai booking aktif (semua status selain `batal` / `Dibatalkan`):
   ```python
-  if bookings_col.count_documents({
-      "package_id": id,
+  booking_aktif = bookings_col.count_documents({
+      "package_id": package_id,
       "schedule_id": schedule_id,
-      "status": {"$ne": "batal"},
-  }) > 0:
+      "status": {"$nin": ["batal", "Dibatalkan"]},
+  })
+  if booking_aktif > 0:
       return jsonify({"message": "Jadwal masih dipakai booking aktif."}), 409
   ```
 - Setelah `POST`/`DELETE`, tambahkan entri audit log (lihat 10.3).
 
 ### 10.2 Direktori pelanggan
 
-`GET /api/admin/customers` — ambil user dengan `role == "user"`, lalu hitung total belanja dari `bookings` (`user_id` sama, `status != "batal"`) dengan aggregation `$group` + `$sum` `payment.amount_paid`.
+`GET /api/admin/customers` — ambil user dengan `role == "user"` (urut `nama` A–Z), lalu hitung total belanja dari `bookings` (`user_id` sama, status bukan `batal`/`Dibatalkan`) dengan aggregation `$group` + `$sum` `payment.amount_paid`.
 
 Response:
 
@@ -727,15 +810,15 @@ Response:
 
 Aturan:
 - Field `whatsapp` pakai `user.get("whatsapp") or "-"` karena user lama bisa belum punya field itu.
-- `total_spend` = `int(...)`, default `0` kalau user belum punya booking lunas/non-batal.
-- Urutkan nama A–Z atau total belanja menurun (pilih satu, konsisten).
+- `total_spend` = `int(...)`, default `0` kalau user belum punya booking non-batal.
+- Urutkan nama A–Z.
 
 `DELETE /api/admin/customers/<id>`:
 - Hanya untuk user `role == "user"` (jangan hapus admin → `403`).
-- Tolak `409 {"message": "Pelanggan masih punya booking aktif."}` kalau masih ada booking dengan `user_id == id` dan `status != "batal"` (atau `status in ("menunggu_pembayaran", "dp")`).
+- Tolak `409 {"message": "Pelanggan masih punya booking aktif."}` kalau masih ada booking dengan `user_id == id` dan status bukan `batal`/`Dibatalkan`.
 - Kalau boleh: `users_col.delete_one({"_id": oid})` → `200 {"message": "Pelanggan dihapus."}`. Dokumen `bookings` historis tidak ikut dihapus.
 - ID bukan ObjectId → `400`; user tidak ada → `404`.
-- Catat ke audit log.
+- Setelah `delete_one` sukses, catat log `hapus_pelanggan`.
 
 ### 10.3 Log audit
 
@@ -770,7 +853,7 @@ def catat_log(aksi, target, alasan=""):
     })
 ```
 
-`GET /api/admin/logs` → daftar log terbaru (urut `created_at` menurun, misal limit 50):
+`GET /api/admin/logs` → 50 log terbaru (urut `created_at` menurun); field `total` adalah jumlah seluruh dokumen `audit_logs`:
 
 ```json
 {
@@ -789,6 +872,7 @@ def catat_log(aksi, target, alasan=""):
 
 - `created_at` harus bisa di-parse JavaScript (`isoformat()` aman).
 - Kalau `audit_logs` belum berisi apa pun, kembalikan `{"total": 0, "logs": []}` dengan status `200`, bukan `404`.
+- `total` dihitung dengan `audit_col.count_documents({})`, bukan `len(logs)` yang dibatasi 50.
 - Panggil `catat_log(...)` di route mutasi: POST/PUT/DELETE paket, PATCH status booking, POST/DELETE jadwal, DELETE pelanggan.
 
 ## 11. Cara Menguji Endpoint (curl / browser)
@@ -815,6 +899,9 @@ curl -b cookies.txt -X POST http://127.0.0.1:5000/api/admin/packages \
   -H "Content-Type: application/json" \
   -d '{"title":"Tes Paket","location":"Labuan Bajo, NTT","duration":"3H2M","month":"Desember","price":2500000,"seats":10}'
 
+# soft delete paket (ganti PACKAGE_ID dari response tambah paket)
+curl -b cookies.txt -X DELETE http://127.0.0.1:5000/api/admin/packages/<PACKAGE_ID>
+
 # ubah status booking
 curl -b cookies.txt -X PATCH http://127.0.0.1:5000/api/admin/bookings/TRV-2026-8841/status \
   -H "Content-Type: application/json" \
@@ -831,30 +918,34 @@ curl -b cookies.txt http://127.0.0.1:5000/api/admin/logs
 
 4. Tes ditolak sebagai user biasa: login dengan `rizky@email.com` / `user123` → `GET /api/admin/stats` harus `403` JSON, bukan redirect ke halaman login.
 5. Tes ID ngawur: `PUT /api/admin/packages/123` → `400`, bukan crash `500`.
-6. Cek MongoDB (`mongosh` / Compass): dokumen di `packages` / `bookings` berubah sesuai aksi, `seats_left` berkurang/bertambah dengan benar.
+6. Cek MongoDB (`mongosh` / Compass): setelah `DELETE /api/admin/packages/<id>`, dokumen paket **masih ada** dengan `is_deleted: true` dan `deleted_at` terisi. Cek juga `seats_left` booking berkurang/bertambah dengan benar.
 
 ## 12. Checklist Pengujian
 
-- [ ] `GET /admin/dashboard` hanya untuk admin; user biasa ditolak `403`; belum login diarahkan ke `/login`.
+- [ ] `GET /admin/dashboard` hanya menampilkan halaman admin untuk role `admin`; user biasa diarahkan ke `/dashboard` (tidak pernah melihat halaman admin); belum login diarahkan ke `/login`.
 - [ ] Tanpa login / sebagai user biasa, semua `/api/admin/*` membalas `403` JSON `{ "message": ... }`, bukan redirect HTML.
-- [ ] `GET /api/admin/stats` mengembalikan 4 angka yang cocok dengan isi MongoDB; `total_revenue` tidak menghitung booking `batal`.
-- [ ] `POST /api/admin/packages` dengan data valid → `201`, muncul di MongoDB, homepage, dan tabel admin.
-- [ ] Paket baru dari admin punya minimal 1 `schedules` sehingga halaman detail & booking bisa dipakai.
+- [ ] `GET /api/admin/stats` mengembalikan 6 field (`total_packages`, `total_bookings`, `total_revenue`, `pending_bookings`, `total_customers`, `total_logs`) yang cocok dengan MongoDB; `total_revenue` tidak menghitung booking `batal`.
+- [ ] `total_packages` di stats hanya menghitung paket dengan `is_deleted != true`.
+- [ ] `POST /api/admin/packages` dengan data valid → `201`, muncul di MongoDB (`is_deleted: false`, `deleted_at: null`), homepage, dan tabel admin.
+- [ ] Paket baru dari admin punya minimal 1 `schedules` (`seats_total` dan `seats_left`) sehingga halaman detail & booking bisa dipakai.
 - [ ] `POST` dengan harga `"2.500.000"` atau field wajib kosong → angka tersimpan benar / `400` dengan pesan jelas.
-- [ ] `PUT /api/admin/packages/<id>` mengubah field yang dikirim saja; `404` kalau tidak ada; `400` kalau ID bukan ObjectId.
-- [ ] `DELETE /api/admin/packages/<id>` menghapus paket; `404` kalau sudah tidak ada; `400` kalau ID ngawur.
-- [ ] `GET /api/admin/bookings` menampilkan booking hasil flow user (termasuk nama pemesan = peserta pertama) dan mendukung `?status=lunas`.
-- [ ] `PATCH` status ke `dp` → status `dp`, `payment.amount_paid = total_price * 30 // 100`, `payment_history` bertambah `dp`.
+- [ ] `PUT /api/admin/packages/<id>` mengubah field yang dikirim saja; `404` kalau tidak ada atau sudah di-soft-delete; `400` kalau ID bukan ObjectId.
+- [ ] `DELETE /api/admin/packages/<id>` melakukan **soft delete** (`is_deleted: true`, `deleted_at` terisi), bukan menghapus dokumen; `404` kalau sudah tidak ada; `400` kalau ID ngawur.
+- [ ] Paket yang sudah di-soft-delete hilang dari `GET /api/packages`, homepage, detail, booking, statistik, dan daftar jadwal admin.
+- [ ] `DELETE /api/admin/packages/<id>` menolak `409` kalau masih ada booking aktif.
+- [ ] Log audit mencatat `tambah_paket`, `edit_paket`, `hapus_paket` (dengan alasan `"Soft delete"`).
+- [ ] `GET /api/admin/bookings` menampilkan booking hasil flow user (termasuk nama pemesan = peserta pertama) dan mendukung `?status=lunas`; booking lama berstatus `"Menunggu Pembayaran"` tetap ikut dan diserialisasi menjadi `menunggu_pembayaran`.
+- [ ] `PATCH` status ke `dp` → status `dp`, `payment.amount_paid = total_price * 30 // 100`, `payment_history` bertambah `dp`, log `status_booking` tercatat.
 - [ ] `PATCH` status ke `lunas` dari `dp` → `payment.amount_paid = total_price`, history bertambah `pelunasan` sebesar selisih.
-- [ ] `PATCH` status ke `batal` → status `batal`, `schedules[].seats_left` bertambah sebanyak `participant_count`, dan booking batal tidak bisa diubah lagi.
+- [ ] `PATCH` status ke `batal` → status `batal`, `schedules[].seats_left` bertambah sebanyak `participant_count`, booking batal tidak bisa diubah lagi, log `batal_booking` tercatat.
 - [ ] Booking yang sudah `lunas` tidak bisa diturunkan ke `menunggu_pembayaran` / `dp`.
 - [ ] `PATCH` dengan status ngawur → `400`; kode booking tidak ada → `404`.
 - [ ] Total pendapatan di stats tidak menghitung booking `batal`.
 - [ ] `GET /api/admin/stats` mengembalikan `total_customers` (jumlah user `role == "user"`) dan `total_logs` (0 kalau belum ada log).
-- [ ] `GET /api/admin/schedules` mengembalikan semua jadwal dari seluruh paket dengan field `package_id`, `package_title`, `schedule_id`, `label`, `seats_total`, `seats_left`, `filled`.
-- [ ] `POST /api/admin/packages/<id>/schedules` menambah jadwal dengan `schedule_id` unik; label kosong / kapasitas < 1 → `400`; paket tidak ada → `404`.
-- [ ] `DELETE /api/admin/packages/<id>/schedules/<schedule_id>` menghapus jadwal kalau tidak dipakai booking aktif; kalau masih dipakai → `409` JSON.
+- [ ] `GET /api/admin/schedules` mengembalikan semua jadwal dari paket aktif dengan field `package_id`, `package_title`, `schedule_id`, `label`, `seats_total`, `seats_left`, `filled`.
+- [ ] `POST /api/admin/packages/<id>/schedules` menambah jadwal dengan `schedule_id` unik; label kosong / kapasitas < 1 → `400`; paket tidak ada / terhapus → `404`.
+- [ ] `DELETE /api/admin/packages/<id>/schedules/<schedule_id>` menghapus jadwal kalau tidak dipakai booking aktif; kalau masih dipakai → `409` JSON; log `tutup_jadwal` tercatat.
 - [ ] `GET /api/admin/customers` hanya mengembalikan user `role == "user"` beserta `total_spend` (booking `batal` tidak dihitung); user tanpa `whatsapp` tetap aman (`"-"`).
-- [ ] `DELETE /api/admin/customers/<id>` menghapus pelanggan; menolak `409` kalau masih punya booking aktif; menolak `403` untuk akun admin.
-- [ ] `GET /api/admin/logs` mengembalikan daftar log terbaru (`200` + `logs: []` kalau kosong), dan setiap mutasi admin menambah entri `audit_logs`.
+- [ ] `DELETE /api/admin/customers/<id>` menghapus pelanggan; menolak `409` kalau masih punya booking aktif; menolak `403` untuk akun admin; log `hapus_pelanggan` tercatat.
+- [ ] `GET /api/admin/logs` mengembalikan daftar log terbaru (`200` + `logs: []` kalau kosong), `total` sesuai jumlah seluruh log, dan setiap mutasi admin menambah entri `audit_logs`.
 - [ ] Semua endpoint baru di atas memakai `@admin_api_required` → non-admin mendapat `403` JSON.
