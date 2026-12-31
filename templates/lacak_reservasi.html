@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lacak Reservasi - GasTravelIn</title>
+    <link rel="stylesheet" href="../static/css/lacak_reservasi.css">
+</head>
+<body>
+
+<header class="navbar">
+    <div class="nav-container">
+        <a href="{{ url_for('user_dashboard') }}" class="nav-brand">
+            <div class="logo-box">GT</div>
+            <span>GasTravelIn</span>
+        </a>
+
+        <nav class="nav-menu">
+            <a href="{{ url_for('user_dashboard') }}" class="nav-link">Beranda</a>
+            <a href="{{ url_for('user_dashboard') }}#katalog" class="nav-link">Katalog Paket</a>
+            <a href="{{ url_for('lacak_reservasi') }}" class="nav-link active">Lacak Reservasi</a>
+        </nav>
+
+        <div class="nav-actions">
+            <span class="user-pill">
+                <span class="avatar-circle">{{ ((nama_user or 'Traveler')[:2])|upper }}</span>
+                <span>{{ nama_user or 'Traveler' }}</span>
+            </span>
+            <a href="{{ url_for('logout') }}" class="link-logout">Keluar</a>
+        </div>
+    </div>
+</header>
+
+<main class="container history-page">
+
+    <div class="page-head">
+        <div>
+            <h1>Lacak Reservasi</h1>
+            <p class="sub">Lihat semua reservasi yang pernah kamu buat.</p>
+        </div>
+    </div>
+
+    <!-- Pencarian kode booking: opsional -->
+    <form method="get" action="{{ url_for('lacak_reservasi') }}" class="search-box">
+        <input type="text" name="kode" placeholder="Cari kode booking, contoh: TRV-2026-0001">
+        <button type="submit">Cari</button>
+    </form>
+
+    {% if error %}
+        <p class="form-error">{{ error }}</p>
+    {% endif %}
+
+    <section class="history-list">
+
+        {% for b in bookings %}
+            {% set total = b.total_price or 0 %}
+            {% set paid = (b.payment.amount_paid if b.payment else 0) or 0 %}
+            {% set sisa = total - paid %}
+
+            <article class="booking-card">
+
+                <div class="booking-head">
+                    <div>
+                        <span class="booking-label">Kode Booking</span>
+                        <strong class="booking-code">{{ b.booking_code }}</strong>
+                    </div>
+
+                    <span class="badge badge-{{ b.status }}">
+                        {% if b.status == 'menunggu_pembayaran' %}
+                            Menunggu Pembayaran
+                        {% elif b.status == 'dp' %}
+                            Dibayar DP 30%
+                        {% elif b.status == 'lunas' %}
+                            Lunas
+                        {% elif b.status == 'sudah_berangkat' %}
+                            Sudah Berangkat
+                        {% elif b.status == 'batal' %}
+                            Dibatalkan
+                        {% else %}
+                            {{ b.status }}
+                        {% endif %}
+                    </span>
+                </div>
+
+                <div class="booking-body">
+                    <h2>{{ b.package_title }}</h2>
+
+                    <div class="booking-info">
+                        <span><strong>Berangkat:</strong> {{ b.schedule_label or '-' }}</span>
+                        <span><strong>Jumlah Peserta:</strong> {{ b.participant_count }} orang</span>
+                        <span><strong>Tanggal Pesan:</strong>
+                            <time class="js-format-date"
+                             datetime="{{ b.created_at }}"
+                             data-fallback="{{ b.created_at[:10] if b.created_at else '-' }}">
+                             {{ b.created_at[:10] if b.created_at else '-' }}</time>
+                        </span>
+                    </div>
+                </div>
+
+                <div class="booking-price">
+                    <div>
+                        <span class="sub">Total Harga</span>
+                        <strong>Rp {{ "{:,.0f}".format(total)|replace(',', '.') }}</strong>
+                    </div>
+                    <div>
+                        <span class="sub">Sudah Dibayar</span>
+                        <strong>Rp {{ "{:,.0f}".format(paid)|replace(',', '.') }}</strong>
+                    </div>
+                    <div>
+                        <span class="sub">Sisa Tagihan</span>
+                        <strong>Rp {{ "{:,.0f}".format(sisa)|replace(',', '.') }}</strong>
+                    </div>
+                </div>
+
+                <div class="booking-actions">
+                    {% if b.status in ['menunggu_pembayaran', 'dp'] %}
+                        <a href="{{ url_for('pembayaran_page', booking_code=b.booking_code) }}"
+                           class="btn-primary">
+                            Bayar Sekarang
+                        </a>
+                    {% endif %}
+
+                    <a href="{{ url_for('pembayaran_page', booking_code=b.booking_code) }}"
+                       class="btn-outline">
+                        Lihat Detail
+                    </a>
+                </div>
+
+            </article>
+
+        {% else %}
+            <div class="empty-state">
+                <h2>Belum ada reservasi</h2>
+                <p>Kamu belum pernah booking paket wisata.</p>
+                <a href="{{ url_for('user_dashboard') }}#katalog" class="btn-primary">
+                    Lihat Katalog Paket
+                </a>
+            </div>
+        {% endfor %}
+
+    </section>
+
+</main>
+
+<script src="../static/js/lacak_reservasi.js"></script>
+
+</body>
+</html>
