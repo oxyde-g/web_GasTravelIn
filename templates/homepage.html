@@ -28,10 +28,13 @@
             </nav>
 
             <!-- profil user -->
-            <button type="button" class="user-pill" id="profileBtn">
-                <span class="avatar-circle">{{ ((nama or 'Traveler')[:2])|upper }}</span>
-                <span class="user-name">{{ nama or 'Traveler' }}</span>
-            </button>
+            <div class="nav-actions">
+                <button type="button" class="user-pill" id="profileBtn">
+                    <span class="avatar-circle">{{ ((nama or 'Traveler')[:2])|upper }}</span>
+                    <span class="user-name">{{ nama or 'Traveler' }}</span>
+                </button>
+                <a href="{{ url_for('logout') }}" class="link-logout">Keluar</a>
+            </div>
         </div>
     </header>
 

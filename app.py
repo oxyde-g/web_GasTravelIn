@@ -2,6 +2,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 import random
+import re
 from dotenv import load_dotenv
 from flask import (
     Flask,
@@ -330,6 +331,30 @@ def user_dashboard():
         nama=session.get("nama"),
         packages=semua_paket,
         total_packages=len(semua_paket)
+    )
+
+@app.route("/lacak", methods=["GET"])
+@app.route("/lacak-reservasi", methods=["GET"])
+def lacak_reservasi():
+    if "user_id" not in session or session.get("role") != "user":
+        return redirect(url_for("login_page"))
+
+    kode = (request.args.get("kode") or "").strip()
+    query = {"user_id": str(session["user_id"])}
+    if kode:
+        query["booking_code"] = {"$regex": re.escape(kode), "$options": "i"}
+
+    docs = bookings_col.find(query).sort("created_at", -1)
+    bookings = [serialize_booking(doc) for doc in docs]
+    error = None
+    if kode and not bookings:
+        error = f"Kode booking '{kode}' tidak ditemukan."
+
+    return render_template(
+        "lacak_reservasi.html",
+        nama_user=session.get("nama"),
+        bookings=bookings,
+        error=error,
     )
 
 @app.route("/admin/dashboard")
