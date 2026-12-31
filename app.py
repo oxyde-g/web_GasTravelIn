@@ -29,16 +29,17 @@ bookings_col = db["bookings"]
 
 # helper
 def serialize_package(doc):
+    location = doc.get("location", "")
     return {
         "id": str(doc["_id"]),
-        "title": doc["title"],
-        "location": doc["location"],
-        "duration": doc["duration"],
-        "month": doc["month"],
-        "price": doc["price"],
-        "seats": doc["seats"],
+        "title": doc.get("title", ""),
+        "location": location,
+        "duration": doc.get("duration") or doc.get("time") or "",
+        "month": doc.get("month", ""),
+        "price": doc.get("price", 0),
+        "seats": doc.get("seats", 0),
         "image": doc.get("image", "bromo.jpg"),
-        "dest_keywords": doc.get("dest_keywords", doc["location"].lower()),
+        "dest_keywords": doc.get("dest_keywords", location.lower()),
         "description": doc.get("description", ""),
         "is_popular": doc.get("is_popular", False),
     }
@@ -77,28 +78,96 @@ def serialize_package_detail(doc):
 
 
 def find_package_by_id(package_id):
-    """Cari paket berdasarkan ObjectId MongoDB, cegah crash jika ID tidak valid."""
+    """Cari paket aktif (belum di-soft-delete) berdasarkan ObjectId MongoDB."""
     try:
         oid = ObjectId(package_id)
     except (InvalidId, TypeError):
         return None
-    return packages_col.find_one({"_id": oid})
+    return packages_col.find_one({"_id": oid, "is_deleted": {"$ne": True}})
+
+
+VALID_BOOKING_STATUSES = {
+    "menunggu_pembayaran", "dp", "lunas", "sudah_berangkat", "batal",
+}
+
+BOOKING_STATUS_ALIASES = {
+    "menunggu_pembayaran": ["menunggu_pembayaran", "Menunggu Pembayaran"],
+    "dp": ["dp", "DP 30%"],
+    "lunas": ["lunas", "Lunas"],
+    "sudah_berangkat": ["sudah_berangkat", "Sudah Berangkat"],
+    "batal": ["batal", "Dibatalkan"],
+}
+
+
+def iso_or_none(value):
+    return value.isoformat() if isinstance(value, datetime) else value
+
+
+def normalize_booking_status(value):
+    value = value or "menunggu_pembayaran"
+    for canonical, aliases in BOOKING_STATUS_ALIASES.items():
+        if value in aliases:
+            return canonical
+    return value
+
+
+def format_deadline(value):
+    """Format batas pembayaran agar enak dibaca manusia."""
+    if isinstance(value, datetime):
+        return value.strftime("%d-%m-%Y %H:%M UTC")
+    return value
+
 
 def serialize_booking(doc):
+    """Ubah dokumen booking MongoDB menjadi dict aman untuk JSON/template.
+
+    `deadline` sengaja tetap ISO supaya countdown di pembayaran.js bisa
+    mem-parse-nya dengan new Date(); versi manusia disediakan di deadline_label.
+    """
     if not doc:
         return None
-    data = {k: v for k, v in doc.items() if k != "_id"}
-    data["id"] = str(doc["_id"])
-    for key in ("created_at", "updated_at"):
-        if isinstance(data.get(key), datetime()):
-            data[key] = data[key].isoformat()
-    payment = data.get("payment") or {}
-    if isinstance(payment.get("paid_at"), datetime()):
-        payment["paid_at"] = payment["paid_at"].isoformat()
-    for h in data.get("payment_history", []):
-        if isinstance(h.get("paid_at"), datetime()):
-            h["paid_at"] = h["paid_at"].isoformat()
-    return data
+
+    payment = dict(doc.get("payment") or {
+        "type": None, "amount_paid": 0, "status": "unpaid", "paid_at": None,
+    })
+    payment["paid_at"] = iso_or_none(payment.get("paid_at"))
+
+    history = []
+    for item in doc.get("payment_history") or []:
+        h = dict(item)
+        h["paid_at"] = iso_or_none(h.get("paid_at"))
+        history.append(h)
+
+    return {
+        "_id": str(doc["_id"]),
+        "booking_code": doc.get("booking_code", ""),
+        "user_id": doc.get("user_id", ""),
+        "package_id": doc.get("package_id", ""),
+        "package_title": doc.get("package_title", ""),
+        "package_image": doc.get("package_image", "labuan_bajo.jpg"),
+        "schedule_id": doc.get("schedule_id", ""),
+        "schedule_label": doc.get("schedule_label", ""),
+        "participants": doc.get("participants", []),
+        "participant_count": int(doc.get("participant_count", 0)),
+        "price_per_person": int(doc.get("price_per_person", 0)),
+        "total_price": int(doc.get("total_price", 0)),
+        "service_fee": int(doc.get("service_fee", 0)),
+        "payment": payment,
+        "payment_history": history,
+        "status": normalize_booking_status(doc.get("status")),
+        "deadline": iso_or_none(doc.get("deadline")),
+        "deadline_label": format_deadline(doc.get("deadline")),
+        "admin_note": doc.get("admin_note", ""),
+        "created_at": iso_or_none(doc.get("created_at")),
+        "updated_at": iso_or_none(doc.get("updated_at")),
+    }
+
+
+def booking_milik_user_atau_admin(booking):
+    """True kalau booking milik user yang sedang login atau user adalah admin."""
+    if session.get("role") == "admin":
+        return True
+    return booking.get("user_id") == str(session.get("user_id", ""))
 
 # Mulai API
 @app.route('/')
@@ -212,7 +281,10 @@ def register():
 def user_dashboard():
     if "user_id" not in session or session.get("role") != "user":
         return redirect(url_for("login_page"))
-    semua_paket = [serialize_package(p) for p in packages_col.find()]
+    semua_paket = [
+        serialize_package(p)
+        for p in packages_col.find({"is_deleted": {"$ne": True}})
+    ]
     return render_template(
         "homepage.html",
         nama=session.get("nama"),
@@ -240,11 +312,11 @@ def get_packages():
     month = request.args.get("month") or "semua"
     duration = request.args.get("duration") or "semua"
 
-    query = {}
+    query = {"is_deleted": {"$ne": True}}
     if keyword:
         query["dest_keywords"] = {"$regex": keyword, "$options": "i"}
     if month != "semua":
-        query["month"] = month
+        query["month"] = {"$regex": f"^{month}$", "$options": "i"}
     if duration != "semua":
         query["duration"] = duration
 
@@ -401,7 +473,7 @@ def api_create_booking():
         return_document=ReturnDocument.AFTER
     )
     if result is None:
-        return jsonify({"error": "Kursi tidak cukup tersedia untuk jadwal ini"}), 400
+        return jsonify({"error": "Kursi tidak cukup tersedia untuk jadwal ini"}), 409
 
     now = datetime.now(timezone.utc)
     price_per_person = int(doc.get("price", 0))
@@ -417,6 +489,7 @@ def api_create_booking():
         "user_id": str(session["user_id"]),
         "package_id": str(doc["_id"]),
         "package_title": doc.get("title", ""),
+        "package_image": doc.get("image", "bromo.jpg"),
         "schedule_id": schedule_id,
         "schedule_label": schedule.get("label", ""),
         "participants": cleaned,
@@ -425,8 +498,9 @@ def api_create_booking():
         "total_price": total_price,
         "service_fee": 0,
         "payment": {"type": None, "amount_paid": 0, "status": "unpaid", "paid_at": None},
-        "payment_proof": [],
-        "status": "Menunggu Pembayaran",
+        "payment_history": [],
+        "status": "menunggu_pembayaran",
+        "deadline": now + timedelta(hours=24),
         "created_at": now,
         "updated_at": now,
     }
@@ -442,7 +516,7 @@ def api_create_booking():
     return jsonify({
         "message": "Booking berhasil dibuat",
         "booking_code": code,
-        "redirect_url": f"/booking/{code}",
+        "redirect_url": f"/pembayaran/{code}",
     }), 201
 
 @app.route("/pembayaran/<booking_code>")
@@ -452,119 +526,175 @@ def pembayaran_page(booking_code):
 
     booking = bookings_col.find_one({"booking_code": booking_code})
     if not booking:
-        return "Riwayat booking tidak ditemukan.", 404
-    if booking.get("user_id") != str(session["user_id"]) and session.get("role") != "admin":
-        return "Akses ditolak", 403
+        return "Booking tidak ditemukan.", 404
+    if not booking_milik_user_atau_admin(booking):
+        return "Akses ditolak.", 403
+
+    booking_data = serialize_booking(booking)
+
+    # Ambil gambar paket dari dokumen paket (tanpa filter soft-delete)
+    # supaya riwayat booking paket yang sudah dihapus tetap bisa dibuka.
+    package_image = booking.get("package_image") or "labuan_bajo.jpg"
+    try:
+        pkg = packages_col.find_one({"_id": ObjectId(booking.get("package_id", ""))})
+        if pkg and pkg.get("image"):
+            package_image = pkg["image"]
+    except (InvalidId, TypeError):
+        pass
+    booking_data["package_image"] = package_image
 
     return render_template(
         "pembayaran.html",
-        booking=serialize_booking(booking),
+        booking=booking_data,
         nama_user=session.get("nama", "Traveler"),
     )
+
 
 @app.route("/api/bookings/<booking_code>", methods=["GET"])
 def api_booking_detail(booking_code):
     if "user_id" not in session:
-        return jsonify({"message": "Silahkan lakukan login terlebih dahulu"}), 401
+        return jsonify({"message": "Silakan login terlebih dahulu."}), 401
 
     booking = bookings_col.find_one({"booking_code": booking_code})
     if not booking:
-        return jsonify({"message": "Riwayat booking tidak ditemukan"}), 404
-    if booking.get("user_id") != str(session["user_id"]) and session.get("role") != "admin":
+        return jsonify({"message": "Booking tidak ditemukan."}), 404
+    if not booking_milik_user_atau_admin(booking):
         return jsonify({"message": "Akses ditolak."}), 403
 
     return jsonify(serialize_booking(booking)), 200
 
+
 @app.route("/api/bookings/<booking_code>/pay", methods=["POST"])
 def api_pay_booking(booking_code):
     if "user_id" not in session:
-        return jsonify({"message": "Silahkan lakukan login terlebih dahulu."}), 401
+        return jsonify({"message": "Silakan login terlebih dahulu."}), 401
 
     booking = bookings_col.find_one({"booking_code": booking_code})
     if not booking:
-        return jsonify({"message": "Riwayat booking tydak ditemukan."}), 404
-    if booking.get("user_id") != str(session["user_id"]):
-        return jsonify({"message": "Akes tidak diperkenankan."}), 403
+        return jsonify({"message": "Booking tidak ditemukan."}), 404
+    if not booking_milik_user_atau_admin(booking):
+        return jsonify({"message": "Akses ditolak."}), 403
 
     data = request.get_json(silent=True) or {}
-    pay_type = data.get("type")
-    if pay_type not in ("lunas", "dp"):
-        return jsonify({"message": "Pembayaran tidak valid."}), 400
+    pay_type = str(data.get("type") or "").strip().lower()
+    if pay_type not in ("dp", "lunas"):
+        return jsonify({"message": "Tipe pembayaran tidak valid."}), 400
 
-    status = booking.get("status")
-    if status in ("lunas", "sudah_berangkat", "batal"):
-        return jsonify({"message": "Booking tercatat sudah dibayar/dibatalkan."}), 400
+    status = normalize_booking_status(booking.get("status"))
+    if status == "batal":
+        return jsonify({"message": "Booking sudah dibatalkan."}), 400
+    if status == "sudah_berangkat":
+        return jsonify({"message": "Booking sudah berangkat."}), 400
 
-    total_price = int(booking.get("booking_price", 0))
-    payment = booking.get("payment") or {
-        "type": None, "amount_paid": 0, "status": "unpaid", "paid_at": None
-    }
-    history = booking.get("payment_history", [])
+    total_price = int(booking.get("total_price", 0))
+    payment = dict(booking.get("payment") or {
+        "type": None, "amount_paid": 0, "status": "unpaid", "paid_at": None,
+    })
+    history = list(booking.get("payment_history") or [])
+    sudah_bayar = int(payment.get("amount_paid") or 0)
     now = datetime.now(timezone.utc)
 
     if pay_type == "dp":
-        if status != "menunggu_pembayaran" or payment.get("status") == "dp":
-            return jsonify({"message": "DP tercatat sudah dibayar."}), 400
+        if status != "menunggu_pembayaran":
+            return jsonify({
+                "message": "DP hanya bisa dibayar saat status Menunggu Pembayaran."
+            }), 400
         amount = total_price * 30 // 100
-        payment.update({"amount_paid": amount, "status": "dp", "type": "dp", "paid_at": now})
-        history.append({"type": "dp", "amount": amount, "paid_at": now})
         new_status = "dp"
+        history.append({"type": "dp", "amount": amount, "paid_at": now})
+        payment.update({
+            "type": "dp",
+            "amount_paid": amount,
+            "status": "dp",
+            "paid_at": now,
+        })
+        message = "DP 30% berhasil dibayar."
     else:
-        if status == "dp":
-            amount = total_price - int(payment.get("amount_paid", 0))
-            history_type = "pelunasan"
-        else:
-            amount = total_price
-            history_type = "lunas"
-        payment.update({"amount_paid": total_price, "status": "paid", "type": "lunas", "paid_at": now})
-        history.append({"type": history_type, "amount": amount, "paid_at": now})
+        if status == "lunas":
+            return jsonify({"message": "Booking sudah lunas."}), 400
+        sisa = max(0, total_price - sudah_bayar)
         new_status = "lunas"
+        if sisa > 0:
+            history.append({
+                "type": "pelunasan" if sudah_bayar > 0 else "lunas",
+                "amount": sisa,
+                "paid_at": now,
+            })
+        payment.update({
+            "type": "lunas",
+            "amount_paid": total_price,
+            "status": "paid",
+            "paid_at": now,
+        })
+        message = "Pembayaran lunas berhasil."
 
-    bookings_col.update_one(
-        {"booking_code": booking_code},
+    # Guard status lama supaya dua request bersamaan tidak saling timpa.
+    result = bookings_col.update_one(
+        {"_id": booking["_id"], "status": booking.get("status")},
         {"$set": {
-            "payment": payment,
-            "payment_history": history, 
             "status": new_status,
+            "payment": payment,
+            "payment_history": history,
             "updated_at": now,
         }},
     )
+    if result.modified_count == 0:
+        return jsonify({
+            "message": "Status booking sudah berubah, silakan muat ulang halaman."
+        }), 409
 
+    updated = bookings_col.find_one({"_id": booking["_id"]})
     return jsonify({
-        "message": "Pembayaran Berhasil (simulasi).",
+        "message": message,
         "status": new_status,
         "amount_paid": payment["amount_paid"],
+        "booking": serialize_booking(updated),
     }), 200
+
 
 @app.route("/api/bookings/<booking_code>/cancel", methods=["POST"])
 def api_cancel_booking(booking_code):
     if "user_id" not in session:
-        return jsonify({"message": "Silahkan lakukan login terlebih dahulu."}), 401
+        return jsonify({"message": "Silakan login terlebih dahulu."}), 401
 
     booking = bookings_col.find_one({"booking_code": booking_code})
     if not booking:
-        return jsonify({"message": "Riwayat booking tidak ditemukan."}), 404
-    if booking.get("user_id") != str(session["user_id"]):
+        return jsonify({"message": "Booking tidak ditemukan."}), 404
+    if not booking_milik_user_atau_admin(booking):
         return jsonify({"message": "Akses ditolak."}), 403
-    if booking.get("status") not in ("menunggu_pembayaran", "dp"):
-        return jsonify({"message": "Reservasi tidak dapat dibatalkan"}), 400
+
+    status = normalize_booking_status(booking.get("status"))
+    if status not in ("menunggu_pembayaran", "dp"):
+        return jsonify({
+            "message": "Booking dengan status ini tidak dapat dibatalkan."
+        }), 400
 
     now = datetime.now(timezone.utc)
-    bookings_col.update_one(
-        {"booking_code": booking_code},
+    result = bookings_col.update_one(
+        {"_id": booking["_id"], "status": booking.get("status")},
         {"$set": {"status": "batal", "updated_at": now}},
     )
+    if result.modified_count == 0:
+        return jsonify({
+            "message": "Status booking sudah berubah, silakan muat ulang halaman."
+        }), 409
 
+    # Kembalikan kursi ke jadwal yang dipesan.
+    participant_count = int(booking.get("participant_count", 0))
     try:
-        oid = ObjectId(booking["package_id"])
-    except(InvalidId, TypeError):
-        oid = None
-    if oid:
+        oid_paket = ObjectId(booking.get("package_id", ""))
+    except (InvalidId, TypeError):
+        oid_paket = None
+    if oid_paket is not None and participant_count > 0:
         packages_col.update_one(
-            {"_id": oid, "schedules.id": booking["schedule_id"]},
-            {"$inc": {"schedules.$.seats_left": int(booking.get("participant_count", 0))}},
+            {"_id": oid_paket, "schedules.id": booking.get("schedule_id")},
+            {"$inc": {"schedules.$.seats_left": participant_count}},
         )
-    return jsonify({"message": "Reservasi berhasil dibatalkan."}), 200
+
+    return jsonify({
+        "message": "Reservasi berhasil dibatalkan dan kursi dikembalikan.",
+        "status": "batal",
+    }), 200
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)

@@ -3,6 +3,21 @@
   if (!root) return;
 
   const bookingCode = root.dataset.bookingCode;
+  const deadline = root.dataset.deadline;
+  const countdownEl = document.getElementById('countdown');
+  if (deadline && countdownEl) {
+    const end = new Date(deadline).getTime();
+    function tick() {
+      const diff = end - Date.now();
+      if (diff <= 0) { countdownEl.textContent = '00:00:00'; return; }
+      const h = Math.floor(diff / 3600000);
+      const m = Math.floor((diff % 3600000) / 60000);
+      const s = Math.floor((diff % 60000) / 1000);
+      countdownEl.textContent = [h, m, s].map((v) => String(v).padStart(2, '0')).join(':');
+      setTimeout(tick, 1000);
+    }
+    tick();
+    }
   const totalPrice = Number(root.dataset.totalPrice) || 0;
   const amountPaid = Number(root.dataset.amountPaid) || 0;
   const remaining = Math.max(0, totalPrice - amountPaid);
