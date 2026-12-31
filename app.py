@@ -489,7 +489,7 @@ def api_pay_booking(booking_code):
     data = request.get_json(silent=True) or {}
     pay_type = data.get("type")
     if pay_type not in ("lunas", "dp"):
-        return jsonify("message": "Pembayaran tidak valid."), 400
+        return jsonify({"message": "Pembayaran tidak valid."}), 400
 
     status = booking.get("status")
     if status in ("lunas", "sudah_berangkat", "batal"):
