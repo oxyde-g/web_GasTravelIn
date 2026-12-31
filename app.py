@@ -24,7 +24,7 @@ app = Flask(__name__)
 app.config['SECRET_KEY'] = os.getenv("SECRET_KEY", "kunci_awikwok")
 app.permanent_session_lifetime = timedelta(days=7)
 
-client = MongoClient(os.getenv("MONGO_URI", "mongodb://localhost:27017"))
+client = MongoClient(os.getenv("MONGO_URI", "mongodb+srv://Genzme_mongodb:ziazarin1712@clustergenzme.ubtg4w5.mongodb.net/gastravelin_db?retryWrites=true&w=majority"))
 db = client[os.getenv("DB_NAME", "gastravelin_db")]
 users_col = db["users"]
 packages_col = db["packages"]
