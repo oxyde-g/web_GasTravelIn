@@ -226,7 +226,7 @@ def admin_dashboard():
         return redirect(url_for("login_page"))
     if session.get("role") != "admin":
         return redirect(url_for("user_dashboard"))
-    return render_template("admin.html", nama=session.get("nama"))
+    return render_template("admin_dashboard.html", nama=session.get("nama"))
 
 @app.route("/logout")
 def logout():
@@ -535,6 +535,36 @@ def api_pay_booking(booking_code):
         "status": new_status,
         "amount_paid": payment["amount_paid"],
     }), 200
+
+@app.route("/api/bookings/<booking_code>/cancel", methods=["POST"])
+def api_cancel_booking(booking_code):
+    if "user_id" not in session:
+        return jsonify({"message": "Silahkan lakukan login terlebih dahulu."}), 401
+
+    booking = bookings_col.find_one({"booking_code": booking_code})
+    if not booking:
+        return jsonify({"message": "Riwayat booking tidak ditemukan."}), 404
+    if booking.get("user_id") != str(session["user_id"]):
+        return jsonify({"message": "Akses ditolak."}), 403
+    if booking.get("status") not in ("menunggu_pembayaran", "dp"):
+        return jsonify({"message": "Reservasi tidak dapat dibatalkan"}), 400
+
+    now = datetime.now(timezone.utc)
+    bookings_col.update_one(
+        {"booking_code": booking_code},
+        {"$set": {"status": "batal", "updated_at": now}},
+    )
+
+    try:
+        oid = ObjectId(booking["package_id"])
+    except(InvalidId, TypeError):
+        oid = None
+    if oid:
+        packages_col.update_one(
+            {"_id": oid, "schedules.id": booking["schedule_id"]},
+            {"$inc": {"schedules.$.seats_left": int(booking.get("participant_count", 0))}},
+        )
+    return jsonify({"message": "Reservasi berhasil dibatalkan."}), 200
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
