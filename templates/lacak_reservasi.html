@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Lacak Reservasi - GasTravelIn</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/lacak_reservasi.css') }}">
+    <link rel="stylesheet" href="../static/css/lacak_reservasi.css">
 </head>
 <body>
 
@@ -88,7 +88,12 @@
                     <div class="booking-info">
                         <span><strong>Berangkat:</strong> {{ b.schedule_label or '-' }}</span>
                         <span><strong>Jumlah Peserta:</strong> {{ b.participant_count }} orang</span>
-                        <span><strong>Tanggal Pesan:</strong> {{ b.created_at[:10] if b.created_at else '-' }}</span>
+                        <span><strong>Tanggal Pesan:</strong>
+                            <time class="js-format-date"
+                             datetime="{{ b.created_at }}"
+                             data-fallback="{{ b.created_at[:10] if b.created_at else '-' }}">
+                             {{ b.created_at[:10] if b.created_at else '-' }}</time>
+                        </span>
                     </div>
                 </div>
 
@@ -136,6 +141,8 @@
     </section>
 
 </main>
+
+<script src="../static/js/lacak_reservasi.js"></script>
 
 </body>
 </html>
