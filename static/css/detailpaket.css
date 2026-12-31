@@ -116,6 +116,41 @@ h2 { font-size: 18px; font-weight: 700; margin-bottom: 12px; }
 .btn-primary:disabled { opacity: .6; cursor: not-allowed; }
 .feedback { color: #dc2626; font-size: 13px; }
 
+/* Peta lokasi destinasi (Leaflet + OpenStreetMap) */
+.map-card { display: flex; flex-direction: column; gap: 12px; }
+.map-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.map-head h2 { margin-bottom: 2px; }
+.map-sub { color: var(--text-muted); font-size: 13px; line-height: 1.5; }
+.map-link { color: var(--primary); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.map-link:hover { text-decoration: underline; }
+.destination-map {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 280px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: #eef2f7;
+}
+.map-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  background: #f8fafc;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+.map-card .form-error { margin: 0; }
+.leaflet-container { font-family: inherit; }
+.leaflet-popup-content { font-family: inherit; font-size: 13px; line-height: 1.45; }
+
 .footer { background: #0f172a; color: #fff; padding: 28px 0; font-size: 13px; }
 .footer-inner { display: flex; justify-content: space-between; gap: 12px; }
 
@@ -125,4 +160,13 @@ h2 { font-size: 18px; font-weight: 700; margin-bottom: 12px; }
   .gallery-side img { height: 140px; }
   .booking-card { position: static; }
   .nav-links { display: none; }
+  .destination-map { height: 240px; }
+}
+
+@media (max-width: 640px) {
+  .container { padding: 0 16px; }
+  .main { padding: 20px 0 40px; }
+  .map-head { flex-direction: column; }
+  .map-link { white-space: normal; }
+  .destination-map { height: 210px; }
 }

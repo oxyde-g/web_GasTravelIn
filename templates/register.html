@@ -54,7 +54,9 @@
 
                         <div class="input-group"> 
                             <label for="whatsapp">No. WhatsApp</label>
-                            <input type="tel" id="whatsapp" name="whatsapp" placeholder="0812-xxxx-xxxx" required/>
+                            <input type="tel" id="whatsapp" name="whatsapp" placeholder="081234567890"
+                                   inputmode="numeric" autocomplete="tel" pattern="[0-9]{9,15}"
+                                   minlength="9" maxlength="15" title="Hanya angka, 9-15 digit" required/>
                         </div>
                     </div>
 

@@ -1,6 +1,7 @@
 (function () {
   const passwordInput = document.getElementById('password');
   const confirmInput = document.getElementById('confirmPassword');
+  const whatsappInput = document.getElementById('whatsapp');
   const toggleBtn = document.getElementById('togglePassword');
   const toggleConfirmBtn = document.getElementById('toggleConfirmPassword');
   const registerForm = document.getElementById('registerForm');
@@ -38,6 +39,14 @@
     });
   }
 
+  // Nomor WhatsApp hanya boleh angka (maksimal 15 digit).
+  if (whatsappInput) {
+    whatsappInput.addEventListener('input', () => {
+      const digits = whatsappInput.value.replace(/\D+/g, '').slice(0, 15);
+      if (whatsappInput.value !== digits) whatsappInput.value = digits;
+    });
+  }
+
   if (!registerForm) return;
 
   registerForm.addEventListener('input', hideError);
@@ -49,7 +58,7 @@
 
     const nama = document.getElementById('nama').value.trim();
     const email = document.getElementById('email').value.trim().toLowerCase();
-    const whatsapp = document.getElementById('whatsapp').value.trim();
+    const whatsapp = whatsappInput ? whatsappInput.value.trim() : '';
     const password = passwordInput ? passwordInput.value : '';
     const confirmPassword = confirmInput ? confirmInput.value : '';
     const agreeTermsEl = document.getElementById('agreeTerms');
@@ -57,6 +66,11 @@
 
     if (!nama || !email || !whatsapp || !password || !confirmPassword) {
       showError('Semua kolom wajib diisi.');
+      return;
+    }
+
+    if (!/^\d{9,15}$/.test(whatsapp)) {
+      showError('Nomor WhatsApp hanya boleh berisi angka (9-15 digit).');
       return;
     }
 
