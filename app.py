@@ -226,7 +226,7 @@ def admin_dashboard():
         return redirect(url_for("login_page"))
     if session.get("role") != "admin":
         return redirect(url_for("user_dashboard"))
-    return render_template("admin.html", nama=session.get("nama"))
+    return render_template("admin_dashboard.html", nama=session.get("nama"))
 
 @app.route("/logout")
 def logout():
@@ -477,7 +477,94 @@ def api_booking_detail(booking_code):
 
 @app.route("/api/bookings/<booking_code>/pay", methods=["POST"])
 def api_pay_booking(booking_code):
-    return
+    if "user_id" not in session:
+        return jsonify({"message": "Silahkan lakukan login terlebih dahulu."}), 401
+
+    booking = bookings_col.find_one({"booking_code": booking_code})
+    if not booking:
+        return jsonify({"message": "Riwayat booking tydak ditemukan."}), 404
+    if booking.get("user_id") != str(session["user_id"]):
+        return jsonify({"message": "Akes tidak diperkenankan."}), 403
+
+    data = request.get_json(silent=True) or {}
+    pay_type = data.get("type")
+    if pay_type not in ("lunas", "dp"):
+        return jsonify({"message": "Pembayaran tidak valid."}), 400
+
+    status = booking.get("status")
+    if status in ("lunas", "sudah_berangkat", "batal"):
+        return jsonify({"message": "Booking tercatat sudah dibayar/dibatalkan."}), 400
+
+    total_price = int(booking.get("booking_price", 0))
+    payment = booking.get("payment") or {
+        "type": None, "amount_paid": 0, "status": "unpaid", "paid_at": None
+    }
+    history = booking.get("payment_history", [])
+    now = datetime.now(timezone.utc)
+
+    if pay_type == "dp":
+        if status != "menunggu_pembayaran" or payment.get("status") == "dp":
+            return jsonify({"message": "DP tercatat sudah dibayar."}), 400
+        amount = total_price * 30 // 100
+        payment.update({"amount_paid": amount, "status": "dp", "type": "dp", "paid_at": now})
+        history.append({"type": "dp", "amount": amount, "paid_at": now})
+        new_status = "dp"
+    else:
+        if status == "dp":
+            amount = total_price - int(payment.get("amount_paid", 0))
+            history_type = "pelunasan"
+        else:
+            amount = total_price
+            history_type = "lunas"
+        payment.update({"amount_paid": total_price, "status": "paid", "type": "lunas", "paid_at": now})
+        history.append({"type": history_type, "amount": amount, "paid_at": now})
+        new_status = "lunas"
+
+    bookings_col.update_one(
+        {"booking_code": booking_code},
+        {"$set": {
+            "payment": payment,
+            "payment_history": history, 
+            "status": new_status,
+            "updated_at": now,
+        }},
+    )
+
+    return jsonify({
+        "message": "Pembayaran Berhasil (simulasi).",
+        "status": new_status,
+        "amount_paid": payment["amount_paid"],
+    }), 200
+
+@app.route("/api/bookings/<booking_code>/cancel", methods=["POST"])
+def api_cancel_booking(booking_code):
+    if "user_id" not in session:
+        return jsonify({"message": "Silahkan lakukan login terlebih dahulu."}), 401
+
+    booking = bookings_col.find_one({"booking_code": booking_code})
+    if not booking:
+        return jsonify({"message": "Riwayat booking tidak ditemukan."}), 404
+    if booking.get("user_id") != str(session["user_id"]):
+        return jsonify({"message": "Akses ditolak."}), 403
+    if booking.get("status") not in ("menunggu_pembayaran", "dp"):
+        return jsonify({"message": "Reservasi tidak dapat dibatalkan"}), 400
+
+    now = datetime.now(timezone.utc)
+    bookings_col.update_one(
+        {"booking_code": booking_code},
+        {"$set": {"status": "batal", "updated_at": now}},
+    )
+
+    try:
+        oid = ObjectId(booking["package_id"])
+    except(InvalidId, TypeError):
+        oid = None
+    if oid:
+        packages_col.update_one(
+            {"_id": oid, "schedules.id": booking["schedule_id"]},
+            {"$inc": {"schedules.$.seats_left": int(booking.get("participant_count", 0))}},
+        )
+    return jsonify({"message": "Reservasi berhasil dibatalkan."}), 200
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
