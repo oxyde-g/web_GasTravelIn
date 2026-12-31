@@ -21,7 +21,7 @@
             <nav class="nav-menu">
                 <a href="#beranda" class="nav-link active">Beranda</a>
                 <a href="#katalog" class="nav-link">Katalog paket</a>
-                <a href="#" class="nav-link" data-page="Lacak Reservasi">Lacak Reservasi</a>
+                <a href="{{ url_for('lacak_reservasi') }}" class="nav-link" data-page="Lacak Reservasi">Lacak Reservasi</a>
                 {% if session.get('role') == 'admin' %}
                 <a href="{{ url_for('admin_dashboard') }}" class="nav-link">Admin Panel</a>
                 {% endif %}
@@ -183,7 +183,7 @@
                     <h4 class="footer-heading">Layanan</h4>
                     <ul class="footer-links">
                         <li><a href="#katalog">Katalog Paket</a></li>
-                        <li><a href="#" data-page="Lacak Reservasi">Lacak Reservasi</a></li>
+                        <li><a href="{{ url_for('lacak_reservasi') }}" data-page="Lacak Reservasi">Lacak Reservasi</a></li>
                         <li><a href="#" data-page="Kebijakan Pembatalan">Kebijakan Pembatalan</a></li>
                     </ul>
                 </div>

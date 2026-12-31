@@ -1,4 +1,4 @@
-(function () {
+ (function () {
   const form = document.getElementById('bookingForm');
   if (!form) return;
 
@@ -59,7 +59,7 @@
           <input type="email" data-field="email" placeholder="nama@email.com" required>
         </label>
         <label class="field">Nomor Telepon / WhatsApp
-          <input type="tel" data-field="telepon" placeholder="0812-xxxx-xxxx" required>
+          <input type="tel" data-field="telepon" placeholder="0812-xxxx-xxxx" inputmode="numeric" autocomplete="tel" pattern="[0-9]{9,15} required>
         </label>
       </div>`;
 
