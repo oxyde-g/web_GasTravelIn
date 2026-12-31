@@ -80,16 +80,6 @@
           </div>
         </label>
 
-        <label class="pay-option" id="optPartial">
-          <input type="radio" name="pay_opt" value="partial"
-            {% if booking.status == 'dp' or booking.status == 'lunas' or booking.status == 'batal' or booking.status == 'sudah_berangkat' %}disabled{% endif %}>
-          <div style="flex:1;">
-            <strong>Cicil / Bayar Sebagian</strong>
-            <div class="sub">Sisa tagihan dapat dilunasi sebelum batas waktu.</div>
-            <input type="text" id="partialInput" placeholder="Masukkan nominal, misal Rp 1.500.000" inputmode="numeric">
-          </div>
-        </label>
-
         <div class="action-col">
           <button type="button" id="payFullBtn" class="btn-primary"
             {% if booking.status in ['lunas', 'sudah_berangkat', 'batal'] %}disabled{% endif %}>
@@ -98,7 +88,7 @@
 
           <button type="button" id="payDpBtn" class="btn-outline-primary"
             {% if booking.status != 'menunggu_pembayaran' %}disabled{% endif %}>
-            Simulasi Bayar DP 30% (Rp {{ "{:,.0f}".format((booking.total_price * 30 // 100))|replace(',', '.') }}) →
+            Bayar DP 30% (Rp {{ "{:,.0f}".format((booking.total_price * 30 // 100))|replace(',', '.') }}) →
           </button>
 
           <button type="button" id="cancelBtn" class="btn-danger-ghost"
