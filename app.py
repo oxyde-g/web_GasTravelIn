@@ -31,7 +31,7 @@ packages_col = db["packages"]
 bookings_col = db["bookings"]
 audit_col = db["audit_logs"]
 
-# Koordinat fallback untuk destinasi seed, dipakai fitur peta Leaflet/OpenStreetMap.
+# Koordinat fallback untuk destinasi seed buat API OpenStreetMap
 DESTINATION_COORDINATES = [
     (("labuan bajo", "komodo"), -8.4964, 119.8877),
     (("raja ampat", "waisai"), -0.4333, 130.8167),
@@ -806,9 +806,6 @@ def api_admin_update_booking_status(booking_code):
     }), 200
 
 
-# ============================================================
-# API ADMIN — JADWAL KEBERANGKATAN
-# ============================================================
 @app.route("/api/admin/schedules", methods=["GET"])
 @admin_api_required
 def api_admin_list_schedules():
@@ -920,9 +917,6 @@ def api_admin_delete_schedule(package_id, schedule_id):
     return jsonify({"message": "Jadwal ditutup."}), 200
 
 
-# ============================================================
-# API ADMIN — DIREKTORI PELANGGAN & LOG AUDIT
-# ============================================================
 @app.route("/api/admin/customers", methods=["GET"])
 @admin_api_required
 def api_admin_list_customers():
@@ -1338,9 +1332,6 @@ def api_cancel_booking(booking_code):
     }), 200
 
 
-# ============================================================
-# ERROR HANDLERS — JSON untuk /api/*, halaman responsif untuk UI
-# ============================================================
 def _api_request():
     return request.path.startswith("/api/")
 
