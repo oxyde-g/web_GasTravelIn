@@ -60,7 +60,7 @@
           <input type="email" data-field="email" placeholder="nama@email.com" required>
         </label>
         <label class="field">Nomor Telepon / WhatsApp
-          <input type="tel" data-field="telepon" placeholder="0812-xxxx-xxxx" inputmode="numeric" autocomplete="tel" pattern="[0-9]{9,15}" required>
+          <input type="tel" data-field="telepon" placeholder="081234567890" inputmode="numeric" autocomplete="tel" pattern="[0-9]{9,15}" maxlength="15" title="Hanya angka, 9-15 digit" required>
         </label>
       </div>`;
 
@@ -147,11 +147,22 @@
       if (!p.email.includes('@')) {
         return `Format email Peserta ${i + 1} tidak valid.`;
       }
+      if (!/^\d{9,15}$/.test(p.telepon)) {
+        return `Nomor telepon Peserta ${i + 1} hanya boleh berisi angka (9-15 digit).`;
+      }
     }
     return '';
   }
 
-  form.addEventListener('input', hideError);
+  // Nomor telepon peserta hanya boleh angka; huruf/spasi/simbol dibuang saat diketik.
+  form.addEventListener('input', (event) => {
+    hideError();
+    const target = event.target;
+    if (target && target.matches && target.matches('input[data-field="telepon"]')) {
+      const digits = target.value.replace(/\D+/g, '').slice(0, 15);
+      if (target.value !== digits) target.value = digits;
+    }
+  });
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();

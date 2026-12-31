@@ -110,13 +110,14 @@
                 data-title="{{ p.title }}"
                 data-location="{{ p.location }} • {{ p.duration }}"
                 data-price="Rp {{ '{:,.0f}'.format(p.price).replace(',', '.') }}"
-                data-seats="{% if p.seats > 0 %}Sisa {{ p.seats }} kursi{% else %}Kursi habis{% endif %}"
+                data-seats="{% if p.seats_left > 0 %}Sisa {{ p.seats_left }} kursi{% else %}Kursi habis{% endif %}"
                 data-desc="{{ p.description or '' }}"
             >
                 <div class="card-image">
                     <img src="{{ url_for('static', filename='img/' ~ (p.image or 'bromo.jpg')) }}" alt="{{ p.title }}" />
-                    <span class="seat-badge {% if p.seats <= 3 %}seat-warn{% else %}seat-ok{% endif %}">
-                        {% if p.seats > 0 %}Sisa {{ p.seats }} kursi{% else %}Kursi habis{% endif %}
+                    <span class="seat-badge {% if p.seats_left <= 3 %}seat-warn{% else %}seat-ok{% endif %}"
+                          title="Total sisa kursi dari seluruh jadwal aktif">
+                        {% if p.seats_left > 0 %}Sisa {{ p.seats_left }} kursi{% else %}Kursi habis{% endif %}
                     </span>
                 </div>
                 <div class="card-body">

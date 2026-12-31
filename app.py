@@ -402,9 +402,7 @@ def get_packages():
 
     return jsonify({"total": len(hasil), "packages": hasil}), 200
 
-# ============================================================
-# API ADMIN — PAKET (CRUD + SOFT DELETE)
-# ============================================================
+
 @app.route("/api/admin/packages", methods=["POST"])
 @admin_api_required
 def api_create_package():
@@ -582,13 +580,10 @@ def api_delete_package(package_id):
     )
 
     judul = doc.get("title") or package_id
-    catat_log("hapus_paket", judul, "Soft delete")
+    catat_log("hapus_paket", judul, "Delete")
     return jsonify({"message": "Paket wisata berhasil dihapus."}), 200
 
 
-# ============================================================
-# API ADMIN — STATISTIK & BOOKING
-# ============================================================
 @app.route("/api/admin/stats", methods=["GET"])
 @admin_api_required
 def api_admin_stats():
