@@ -1,6 +1,7 @@
 const passwordInput = document.getElementById('password');
 const confirmInput = document.getElementById('confirmPassword');
 const toggleBtn = document.getElementById('togglePassword');
+const toggleConfirmBtn = document.getElementById('toggleConfirmPassword');
 const registerForm = document.getElementById('registerForm');
 
 // tombol lihat dan tutup password 
@@ -8,6 +9,13 @@ toggleBtn.addEventListener('click', () => {
   const isPassword = passwordInput.type === 'password';
   passwordInput.type = isPassword ? 'text' : 'password';
   toggleBtn.textContent = isPassword ? 'Tutup' : 'Lihat';
+});
+
+// tombol lihat dan tutup konfirmasi password
+toggleConfirmBtn.addEventListener('click', () => {
+  const isPassword = confirmInput.type === 'password';
+  confirmInput.type = isPassword ? 'text' : 'password';
+  toggleConfirmBtn.textContent = isPassword ? 'Tutup' : 'Lihat';
 });
 
 // saat tombol daftar diklik 
