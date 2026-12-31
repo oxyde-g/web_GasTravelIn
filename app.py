@@ -1,5 +1,6 @@
 import os
 from datetime import datetime, timedelta, timezone
+from functools import wraps
 import random
 from dotenv import load_dotenv
 from flask import (
@@ -26,6 +27,7 @@ db = client[os.getenv("DB_NAME", "gastravelin_db")]
 users_col = db["users"]
 packages_col = db["packages"]
 bookings_col = db["bookings"]
+audit_col = db["audit_logs"]
 
 # helper
 def serialize_package(doc):
@@ -168,6 +170,44 @@ def booking_milik_user_atau_admin(booking):
     if session.get("role") == "admin":
         return True
     return booking.get("user_id") == str(session.get("user_id", ""))
+
+
+def admin_api_required(fn):
+    """Semua API admin wajib login dengan role admin; kalau tidak -> 403 JSON."""
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if "user_id" not in session or session.get("role") != "admin":
+            return jsonify({"message": "Akses ditolak: khusus Admin."}), 403
+        return fn(*args, **kwargs)
+    return wrapper
+
+
+def to_int(value):
+    """Ubah angka / string '2.500.000' menjadi int; gagal -> None."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return int(value)
+    if isinstance(value, str):
+        value = value.replace(".", "").replace(",", "").strip()
+        try:
+            return int(value)
+        except ValueError:
+            return None
+    return None
+
+
+def catat_log(aksi, target, alasan=""):
+    """Simpan log audit setelah mutasi admin berhasil."""
+    audit_col.insert_one({
+        "admin_id": str(session.get("user_id", "")),
+        "admin_nama": session.get("nama", "Admin"),
+        "aksi": aksi,
+        "target": str(target),
+        "alasan": (alasan or "").strip(),
+        "created_at": datetime.now(timezone.utc),
+    })
+
 
 # Mulai API
 @app.route('/')
@@ -324,53 +364,528 @@ def get_packages():
 
     return jsonify({"total": len(hasil), "packages": hasil}), 200
 
-# api admin untuk nambah  paket wisata
+# ============================================================
+# API ADMIN — PAKET (CRUD + SOFT DELETE)
+# ============================================================
 @app.route("/api/admin/packages", methods=["POST"])
+@admin_api_required
 def api_create_package():
-    if session.get("role") != "admin":
-        return jsonify({"error": "Akses role ditolak"}), 403
+    data = request.get_json(silent=True) or {}
 
-    data = request.get_json() or {}
-    wajib = {"title", "location", "duration", "month", "price", "seats"}
-    if any(not data.get(k) for k in wajib):
-        return jsonify({"error": "Semua kolom wajib diisi"}), 400
+    title = (data.get("title") or "").strip()
+    location = (data.get("location") or "").strip()
+    duration = (data.get("duration") or "").strip()
+    month = (data.get("month") or "").strip().lower()
+    price = to_int(data.get("price"))
+    seats = to_int(data.get("seats"))
 
+    if not title or not location or not duration or not month:
+        return jsonify({"message": "Nama paket, destinasi, durasi, dan bulan wajib diisi."}), 400
+    if price is None or price <= 0:
+        return jsonify({"message": "Harga paket harus berupa angka lebih dari 0."}), 400
+    if seats is None or seats < 1:
+        return jsonify({"message": "Kapasitas kursi minimal 1."}), 400
+
+    image = (data.get("image") or "labuan_bajo.jpg").strip() or "labuan_bajo.jpg"
+
+    schedules = data.get("schedules")
+    if not isinstance(schedules, list) or not schedules:
+        slug = "".join(ch if ch.isalnum() else "-" for ch in title.lower()).strip("-")[:24] or "paket"
+        schedules = [{
+            "id": f"sch-{slug}-{int(datetime.now(timezone.utc).timestamp())}",
+            "label": (data.get("schedule_label") or month.title()),
+            "seats_total": seats,
+            "seats_left": seats,
+        }]
+
+    gallery = data.get("gallery") if isinstance(data.get("gallery"), list) else []
+    if not gallery:
+        gallery = [image, image, image]
+    while len(gallery) < 3:
+        gallery.append(image)
+
+    now = datetime.now(timezone.utc)
     dokumen_baru = {
-        "title": data["title"].strip(),
-        "location": data["location"].strip(),
-        "duration": data["duration"].strip(),
-        "month": data["month"].strip(),
-        "price": int(data["price"]),
-        "seats": int(data["seats"]),
-        "image": data.get("image", "bromo.jpg"), # buat default, diganti nanti
-        "dest_keywords": f"{data['title'].lower()} {data['location'].lower()}",
-        "description": data.get("description", "").strip(),
+        "title": title,
+        "location": location,
+        "duration": duration,
+        "duration_label": data.get("duration_label") or duration,
+        "month": month,
+        "price": price,
+        "seats": seats,
+        "image": image,
+        "gallery": gallery[:3],
+        "dest_keywords": (data.get("dest_keywords") or f"{title} {location}").lower(),
+        "description": data.get("description") or "",
+        "highlights": data.get("highlights") if isinstance(data.get("highlights"), list) else [],
+        "itinerary": data.get("itinerary") if isinstance(data.get("itinerary"), list) else [],
+        "schedules": schedules,
         "is_popular": bool(data.get("is_popular", False)),
-        "created_at": datetime.now(timezone.utc)
+        "is_deleted": False,
+        "deleted_at": None,
+        "created_at": now,
+        "updated_at": now,
     }
 
     inserted = packages_col.insert_one(dokumen_baru)
+    catat_log("tambah_paket", title)
+
     return jsonify({
-        "message": "Paket wisata berhasil ditambahkan",
-        "package_id": str(inserted.inserted_id)
+        "message": "Paket wisata berhasil ditambahkan.",
+        "id": str(inserted.inserted_id),
+        "package_id": str(inserted.inserted_id),
     }), 201
 
-# api admin untuk hapus paket wisata
-@app.route("/api/admin/packages/<package_id>", methods=["DELETE"])
-def api_delete_package(package_id):
-    if session.get("role") != "admin":
-        return jsonify({"error": "Akses role ditolak"}), 403
 
+@app.route("/api/admin/packages/<package_id>", methods=["PUT"])
+@admin_api_required
+def api_admin_update_package(package_id):
     try:
         oid = ObjectId(package_id)
-    except Exception:
-        return jsonify({"error": "ID paket tidak valid"}), 400
+    except (InvalidId, TypeError):
+        return jsonify({"message": "ID paket tidak valid."}), 400
 
-    hasil = packages_col.delete_one({"_id": oid})
-    if hasil.deleted_count == 0:
-        return jsonify({"error": "Paket tidak ditemukan"}), 404
+    doc = packages_col.find_one({"_id": oid, "is_deleted": {"$ne": True}})
+    if not doc:
+        return jsonify({"message": "Paket wisata tidak ditemukan."}), 404
 
-    return jsonify({"message": "Paket berhasil dihapus"}), 200
+    data = request.get_json(silent=True) or {}
+    updates = {}
+
+    for field in ("title", "location", "duration", "month", "image",
+                  "description", "duration_label", "dest_keywords"):
+        if field in data:
+            value = str(data.get(field) or "").strip()
+            if field == "month":
+                value = value.lower()
+            if field in ("title", "location", "duration", "month") and not value:
+                return jsonify({"message": f"Field {field} tidak boleh kosong."}), 400
+            updates[field] = value
+
+    if "price" in data:
+        price = to_int(data.get("price"))
+        if price is None or price <= 0:
+            return jsonify({"message": "Harga paket harus berupa angka lebih dari 0."}), 400
+        updates["price"] = price
+
+    if "seats" in data:
+        seats = to_int(data.get("seats"))
+        if seats is None or seats < 1:
+            return jsonify({"message": "Kapasitas kursi minimal 1."}), 400
+        updates["seats"] = seats
+
+    if "is_popular" in data:
+        updates["is_popular"] = bool(data.get("is_popular"))
+
+    for field in ("gallery", "highlights", "itinerary", "schedules"):
+        if field in data:
+            if not isinstance(data[field], list):
+                return jsonify({"message": f"Field {field} harus berupa list."}), 400
+            updates[field] = data[field]
+
+    if ("title" in updates or "location" in updates) and "dest_keywords" not in updates:
+        judul = updates.get("title", doc.get("title", ""))
+        lokasi = updates.get("location", doc.get("location", ""))
+        updates["dest_keywords"] = f"{judul} {lokasi}".lower()
+
+    if not updates:
+        return jsonify({"message": "Tidak ada data yang dikirim untuk diubah."}), 400
+
+    updates["updated_at"] = datetime.now(timezone.utc)
+    result = packages_col.update_one(
+        {"_id": oid, "is_deleted": {"$ne": True}},
+        {"$set": updates},
+    )
+    if result.matched_count == 0:
+        return jsonify({"message": "Paket wisata tidak ditemukan."}), 404
+
+    catat_log("edit_paket", updates.get("title") or doc.get("title") or package_id)
+    return jsonify({"message": "Paket wisata berhasil diperbarui."}), 200
+
+
+@app.route("/api/admin/packages/<package_id>", methods=["DELETE"])
+@admin_api_required
+def api_delete_package(package_id):
+    try:
+        oid = ObjectId(package_id)
+    except (InvalidId, TypeError):
+        return jsonify({"message": "ID paket tidak valid."}), 400
+
+    doc = packages_col.find_one(
+        {"_id": oid, "is_deleted": {"$ne": True}},
+        {"title": 1},
+    )
+    if not doc:
+        return jsonify({"message": "Paket wisata tidak ditemukan."}), 404
+
+    booking_aktif = bookings_col.count_documents({
+        "package_id": package_id,
+        "status": {
+            "$in": [
+                "menunggu_pembayaran", "Menunggu Pembayaran",
+                "dp", "DP 30%",
+                "lunas", "Lunas",
+            ]
+        },
+    })
+    if booking_aktif > 0:
+        return jsonify({
+            "message": "Paket tidak bisa dihapus karena masih ada booking aktif."
+        }), 409
+
+    now = datetime.now(timezone.utc)
+    packages_col.update_one(
+        {"_id": oid, "is_deleted": {"$ne": True}},
+        {"$set": {
+            "is_deleted": True,
+            "deleted_at": now,
+            "updated_at": now,
+        }},
+    )
+
+    judul = doc.get("title") or package_id
+    catat_log("hapus_paket", judul, "Soft delete")
+    return jsonify({"message": "Paket wisata berhasil dihapus."}), 200
+
+
+# ============================================================
+# API ADMIN — STATISTIK & BOOKING
+# ============================================================
+@app.route("/api/admin/stats", methods=["GET"])
+@admin_api_required
+def api_admin_stats():
+    total_packages = packages_col.count_documents({"is_deleted": {"$ne": True}})
+    total_bookings = bookings_col.count_documents({})
+    pending_bookings = bookings_col.count_documents({
+        "status": {"$in": ["menunggu_pembayaran", "Menunggu Pembayaran"]}
+    })
+
+    pipeline = [
+        {"$match": {"status": {"$nin": ["batal", "Dibatalkan"]}}},
+        {"$group": {
+            "_id": None,
+            "total": {"$sum": {"$ifNull": ["$payment.amount_paid", 0]}},
+        }},
+    ]
+    hasil = list(bookings_col.aggregate(pipeline))
+    total_revenue = int(hasil[0]["total"]) if hasil else 0
+
+    return jsonify({
+        "total_packages": total_packages,
+        "total_bookings": total_bookings,
+        "total_revenue": total_revenue,
+        "pending_bookings": pending_bookings,
+        "total_customers": users_col.count_documents({"role": "user"}),
+        "total_logs": audit_col.count_documents({}),
+    }), 200
+
+
+@app.route("/api/admin/bookings", methods=["GET"])
+@admin_api_required
+def api_admin_list_bookings():
+    status = (request.args.get("status") or "").strip()
+    query = {}
+
+    if status:
+        status = normalize_booking_status(status)
+        if status not in VALID_BOOKING_STATUSES:
+            return jsonify({"message": "Status booking tidak valid."}), 400
+        query["status"] = {"$in": BOOKING_STATUS_ALIASES[status]}
+
+    docs = bookings_col.find(query).sort("created_at", -1)
+    bookings = [serialize_booking(doc) for doc in docs]
+
+    return jsonify({"total": len(bookings), "bookings": bookings}), 200
+
+
+@app.route("/api/admin/bookings/<booking_code>/status", methods=["PATCH"])
+@admin_api_required
+def api_admin_update_booking_status(booking_code):
+    data = request.get_json(silent=True) or {}
+    new_status = normalize_booking_status((data.get("status") or "").strip())
+    alasan = (data.get("alasan") or "").strip()
+
+    if new_status not in VALID_BOOKING_STATUSES:
+        return jsonify({"message": "Status booking tidak valid."}), 400
+
+    booking = bookings_col.find_one({"booking_code": booking_code})
+    if not booking:
+        return jsonify({"message": "Booking tidak ditemukan."}), 404
+
+    old_status = normalize_booking_status(booking.get("status"))
+    if old_status == "batal":
+        return jsonify({"message": "Booking yang sudah batal tidak dapat diubah lagi."}), 400
+    if old_status == new_status:
+        return jsonify({"message": "Status booking sudah sama."}), 400
+    if new_status == "menunggu_pembayaran" and old_status in ("dp", "lunas", "sudah_berangkat"):
+        return jsonify({"message": "Booking yang sudah dibayar tidak dapat dikembalikan ke Menunggu."}), 400
+    if new_status == "dp" and old_status in ("lunas", "sudah_berangkat"):
+        return jsonify({"message": "Booking sudah lunas."}), 400
+
+    now = datetime.now(timezone.utc)
+    total_price = int(booking.get("total_price", 0))
+    participant_count = int(booking.get("participant_count", 0))
+
+    payment = dict(booking.get("payment") or {
+        "type": None, "amount_paid": 0, "status": "unpaid", "paid_at": None,
+    })
+    history = list(booking.get("payment_history") or [])
+
+    updates = {"status": new_status, "updated_at": now}
+    if alasan:
+        updates["admin_note"] = alasan
+
+    if new_status == "dp":
+        amount = total_price * 30 // 100
+        sudah_bayar = int(payment.get("amount_paid") or 0)
+        if sudah_bayar == 0:
+            history.append({"type": "dp", "amount": amount, "paid_at": now})
+        payment.update({
+            "type": "dp",
+            "amount_paid": amount,
+            "status": "dp",
+            "paid_at": now,
+        })
+        updates["payment"] = payment
+        updates["payment_history"] = history
+
+    elif new_status == "lunas":
+        sudah_bayar = int(payment.get("amount_paid") or 0)
+        if sudah_bayar == 0:
+            history.append({"type": "lunas", "amount": total_price, "paid_at": now})
+        elif sudah_bayar < total_price:
+            history.append({
+                "type": "pelunasan",
+                "amount": total_price - sudah_bayar,
+                "paid_at": now,
+            })
+        payment.update({
+            "type": "lunas",
+            "amount_paid": total_price,
+            "status": "paid",
+            "paid_at": now,
+        })
+        updates["payment"] = payment
+        updates["payment_history"] = history
+
+    elif new_status == "batal":
+        result = bookings_col.update_one(
+            {"booking_code": booking_code, "status": {"$nin": ["batal", "Dibatalkan"]}},
+            {"$set": updates},
+        )
+        if result.modified_count == 0:
+            return jsonify({"message": "Booking sudah dibatalkan."}), 400
+
+        try:
+            oid_paket = ObjectId(booking.get("package_id", ""))
+        except (InvalidId, TypeError):
+            oid_paket = None
+
+        if oid_paket is not None and participant_count > 0:
+            packages_col.update_one(
+                {"_id": oid_paket, "schedules.id": booking.get("schedule_id")},
+                {"$inc": {"schedules.$.seats_left": participant_count}},
+            )
+
+        catat_log("batal_booking", booking_code, alasan or "Pembatalan oleh admin")
+        return jsonify({
+            "message": "Reservasi dibatalkan dan kursi dikembalikan.",
+            "status": "batal",
+        }), 200
+
+    bookings_col.update_one({"booking_code": booking_code}, {"$set": updates})
+    catat_log("status_booking", booking_code, alasan or f"{old_status} -> {new_status}")
+
+    return jsonify({
+        "message": "Status booking berhasil diperbarui.",
+        "status": new_status,
+    }), 200
+
+
+# ============================================================
+# API ADMIN — JADWAL KEBERANGKATAN
+# ============================================================
+@app.route("/api/admin/schedules", methods=["GET"])
+@admin_api_required
+def api_admin_list_schedules():
+    hasil = []
+    for pkg in packages_col.find({"is_deleted": {"$ne": True}}):
+        for sch in pkg.get("schedules") or []:
+            left = int(sch.get("seats_left", 0) or 0)
+            total = int(sch.get("seats_total", left) or 0)
+            hasil.append({
+                "package_id": str(pkg["_id"]),
+                "package_title": pkg.get("title", ""),
+                "schedule_id": sch.get("id", ""),
+                "label": sch.get("label", ""),
+                "seats_total": total,
+                "seats_left": left,
+                "filled": max(total - left, 0),
+            })
+
+    return jsonify({"total": len(hasil), "schedules": hasil}), 200
+
+
+@app.route("/api/admin/packages/<package_id>/schedules", methods=["POST"])
+@admin_api_required
+def api_admin_add_schedule(package_id):
+    try:
+        oid = ObjectId(package_id)
+    except (InvalidId, TypeError):
+        return jsonify({"message": "ID paket tidak valid."}), 400
+
+    pkg = packages_col.find_one({"_id": oid, "is_deleted": {"$ne": True}})
+    if not pkg:
+        return jsonify({"message": "Paket wisata tidak ditemukan."}), 404
+
+    data = request.get_json(silent=True) or {}
+    label = str(data.get("label") or "").strip()
+    if not label:
+        return jsonify({"message": "Label jadwal wajib diisi."}), 400
+
+    seats_left = to_int(data.get("seats_left"))
+    if seats_left is None or seats_left < 1:
+        return jsonify({"message": "Kapasitas kursi minimal 1."}), 400
+
+    seats_total = to_int(data.get("seats_total"))
+    if seats_total is None or seats_total < seats_left:
+        seats_total = seats_left
+
+    judul = pkg.get("title", "")
+    slug = "".join(ch if ch.isalnum() else "-" for ch in judul.lower()).strip("-")[:20] or "paket"
+    dipakai = {s.get("id") for s in (pkg.get("schedules") or [])}
+    while True:
+        schedule_id = f"sch-{slug}-{random.randint(1000, 9999)}"
+        if schedule_id not in dipakai:
+            break
+
+    jadwal = {
+        "id": schedule_id,
+        "label": label,
+        "seats_total": seats_total,
+        "seats_left": seats_left,
+    }
+    now = datetime.now(timezone.utc)
+    packages_col.update_one(
+        {"_id": oid, "is_deleted": {"$ne": True}},
+        {
+            "$push": {"schedules": jadwal},
+            "$set": {"updated_at": now},
+        },
+    )
+    catat_log("tambah_jadwal", schedule_id, f"{judul} - {label}")
+    return jsonify({
+        "message": "Jadwal ditambahkan.",
+        "schedule_id": schedule_id,
+    }), 201
+
+
+@app.route("/api/admin/packages/<package_id>/schedules/<schedule_id>", methods=["DELETE"])
+@admin_api_required
+def api_admin_delete_schedule(package_id, schedule_id):
+    try:
+        oid = ObjectId(package_id)
+    except (InvalidId, TypeError):
+        return jsonify({"message": "ID paket tidak valid."}), 400
+
+    pkg = packages_col.find_one({"_id": oid, "is_deleted": {"$ne": True}})
+    if not pkg:
+        return jsonify({"message": "Paket wisata tidak ditemukan."}), 404
+
+    schedules = pkg.get("schedules") or []
+    if not any(s.get("id") == schedule_id for s in schedules):
+        return jsonify({"message": "Jadwal tidak ditemukan."}), 404
+
+    booking_aktif = bookings_col.count_documents({
+        "package_id": package_id,
+        "schedule_id": schedule_id,
+        "status": {"$nin": ["batal", "Dibatalkan"]},
+    })
+    if booking_aktif > 0:
+        return jsonify({"message": "Jadwal masih dipakai booking aktif."}), 409
+
+    now = datetime.now(timezone.utc)
+    packages_col.update_one(
+        {"_id": oid, "is_deleted": {"$ne": True}},
+        {
+            "$pull": {"schedules": {"id": schedule_id}},
+            "$set": {"updated_at": now},
+        },
+    )
+    catat_log("tutup_jadwal", schedule_id, pkg.get("title", ""))
+    return jsonify({"message": "Jadwal ditutup."}), 200
+
+
+# ============================================================
+# API ADMIN — DIREKTORI PELANGGAN & LOG AUDIT
+# ============================================================
+@app.route("/api/admin/customers", methods=["GET"])
+@admin_api_required
+def api_admin_list_customers():
+    spend_rows = bookings_col.aggregate([
+        {"$match": {"status": {"$nin": ["batal", "Dibatalkan"]}}},
+        {"$group": {
+            "_id": "$user_id",
+            "total": {"$sum": {"$ifNull": ["$payment.amount_paid", 0]}},
+        }},
+    ])
+    spend_map = {row["_id"]: int(row["total"]) for row in spend_rows}
+
+    customers = []
+    for user in users_col.find({"role": "user"}).sort("nama", 1):
+        uid = str(user["_id"])
+        customers.append({
+            "id": uid,
+            "nama": user.get("nama", ""),
+            "email": user.get("email", ""),
+            "whatsapp": user.get("whatsapp") or "-",
+            "total_spend": spend_map.get(uid, 0),
+        })
+
+    return jsonify({"total": len(customers), "customers": customers}), 200
+
+
+@app.route("/api/admin/customers/<customer_id>", methods=["DELETE"])
+@admin_api_required
+def api_admin_delete_customer(customer_id):
+    try:
+        oid = ObjectId(customer_id)
+    except (InvalidId, TypeError):
+        return jsonify({"message": "ID pelanggan tidak valid."}), 400
+
+    user = users_col.find_one({"_id": oid})
+    if not user:
+        return jsonify({"message": "Pelanggan tidak ditemukan."}), 404
+    if user.get("role") != "user":
+        return jsonify({"message": "Akun admin tidak dapat dihapus."}), 403
+
+    uid = str(user["_id"])
+    booking_aktif = bookings_col.count_documents({
+        "user_id": uid,
+        "status": {"$nin": ["batal", "Dibatalkan"]},
+    })
+    if booking_aktif > 0:
+        return jsonify({"message": "Pelanggan masih punya booking aktif."}), 409
+
+    users_col.delete_one({"_id": oid})
+    catat_log("hapus_pelanggan", user.get("nama") or uid)
+    return jsonify({"message": "Pelanggan dihapus."}), 200
+
+
+@app.route("/api/admin/logs", methods=["GET"])
+@admin_api_required
+def api_admin_logs():
+    total = audit_col.count_documents({})
+    docs = list(audit_col.find({}).sort("created_at", -1).limit(50))
+    logs = [{
+        "admin_nama": doc.get("admin_nama", ""),
+        "aksi": doc.get("aksi", ""),
+        "target": doc.get("target", ""),
+        "alasan": doc.get("alasan", ""),
+        "created_at": iso_or_none(doc.get("created_at")),
+    } for doc in docs]
+
+    return jsonify({"total": total, "logs": logs}), 200
 
 # Route halaman Detail Paket (HTML)
 @app.route("/paket/<package_id>")
