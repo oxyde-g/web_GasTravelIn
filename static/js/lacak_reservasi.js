@@ -1,4 +1,5 @@
 (function () {
+  const UI = window.GasUI;
   const dateElements = document.querySelectorAll('time.js-format-date');
 
   dateElements.forEach((el) => {
@@ -14,4 +15,12 @@
       timeZone: 'Asia/Jakarta',
     }).format(date);
   });
+
+  const searchForm = document.querySelector('form.search-box');
+  const searchBtn = searchForm ? searchForm.querySelector('button[type="submit"]') : null;
+  if (searchForm && searchBtn) {
+    searchForm.addEventListener('submit', () => {
+      if (UI) UI.setButtonLoading(searchBtn, true, 'Mencari...');
+    });
+  }
 })();

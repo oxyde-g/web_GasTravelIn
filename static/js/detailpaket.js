@@ -4,6 +4,19 @@
   const radios = document.querySelectorAll('input[name="schedule"]');
   const bookBtn = document.getElementById('bookBtn');
   const feedback = document.getElementById('bookingFeedback');
+  const UI = window.GasUI;
+
+  function hideFeedback() {
+    if (!feedback) return;
+    feedback.textContent = '';
+    feedback.hidden = true;
+  }
+
+  function showFeedback(message) {
+    if (!feedback) return;
+    feedback.textContent = message;
+    feedback.hidden = false;
+  }
 
   function markSelected(radio) {
     options.forEach((opt) => opt.classList.remove('selected'));
@@ -13,7 +26,7 @@
 
   radios.forEach((radio) => {
     radio.addEventListener('change', () => {
-      if (feedback) feedback.hidden = true;
+      hideFeedback();
       markSelected(radio);
     });
   });
@@ -30,16 +43,15 @@
   if (bookBtn && bookingCard) {
     bookBtn.addEventListener('click', () => {
       const selected = document.querySelector('input[name="schedule"]:checked');
-      if (!selected) {
-        if (feedback) {
-          feedback.textContent = 'Pilih jadwal keberangkatan yang tersedia terlebih dahulu.';
-          feedback.hidden = false;
-        }
+      if (!selected || selected.disabled) {
+        showFeedback('Pilih jadwal keberangkatan yang tersedia terlebih dahulu.');
         return;
       }
 
       const packageId = bookingCard.dataset.packageId;
       const scheduleId = selected.value;
+      hideFeedback();
+      if (UI) UI.setButtonLoading(bookBtn, true, 'Membuka halaman pemesanan...');
       window.location.href = '/booking/' + encodeURIComponent(packageId)
         + '?schedule_id=' + encodeURIComponent(scheduleId);
     });

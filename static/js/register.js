@@ -1,70 +1,104 @@
-const passwordInput = document.getElementById('password');
-const confirmInput = document.getElementById('confirmPassword');
-const toggleBtn = document.getElementById('togglePassword');
-const toggleConfirmBtn = document.getElementById('toggleConfirmPassword');
-const registerForm = document.getElementById('registerForm');
+(function () {
+  const passwordInput = document.getElementById('password');
+  const confirmInput = document.getElementById('confirmPassword');
+  const toggleBtn = document.getElementById('togglePassword');
+  const toggleConfirmBtn = document.getElementById('toggleConfirmPassword');
+  const registerForm = document.getElementById('registerForm');
+  const errorEl = document.getElementById('registerError');
+  const submitBtn = registerForm ? registerForm.querySelector('button[type="submit"]') : null;
+  const UI = window.GasUI;
 
-// tombol lihat dan tutup password 
-toggleBtn.addEventListener('click', () => {
-  const isPassword = passwordInput.type === 'password';
-  passwordInput.type = isPassword ? 'text' : 'password';
-  toggleBtn.textContent = isPassword ? 'Tutup' : 'Lihat';
-});
-
-// tombol lihat dan tutup konfirmasi password
-toggleConfirmBtn.addEventListener('click', () => {
-  const isPassword = confirmInput.type === 'password';
-  confirmInput.type = isPassword ? 'text' : 'password';
-  toggleConfirmBtn.textContent = isPassword ? 'Tutup' : 'Lihat';
-});
-
-// saat tombol daftar diklik 
-registerForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-
-  const nama = document.getElementById('nama').value.trim();
-  const email = document.getElementById('email').value.trim().toLowerCase();
-  const whatsapp = document.getElementById('whatsapp').value.trim();
-  const password = passwordInput.value;
-  const confirmPassword = confirmInput.value;
-  const agreeTerms = document.getElementById('agreeTerms').checked;
-
-  // pastikan kedua pw(password) sama persis
-  if (password !== confirmPassword) {
-    alert('Password dan Konfirmasi Password tidak sama.');
-    return;
+  function showError(message) {
+    if (!errorEl) return;
+    errorEl.textContent = message;
+    errorEl.hidden = false;
   }
 
-  if (!agreeTerms) {
-    alert('Kamu wajib menyetujui syarat & ketentuan.');
-    return;
+  function hideError() {
+    if (!errorEl) return;
+    errorEl.textContent = '';
+    errorEl.hidden = true;
   }
 
-  try {
-    const response = await fetch('/api/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        nama,
-        email,
-        whatsapp,
-        password,
-        confirm_password: confirmPassword,
-        agree_terms: agreeTerms,
-      }),
+  // tombol lihat dan tutup password utama
+  if (toggleBtn && passwordInput) {
+    toggleBtn.addEventListener('click', () => {
+      const isPassword = passwordInput.type === 'password';
+      passwordInput.type = isPassword ? 'text' : 'password';
+      toggleBtn.textContent = isPassword ? 'Tutup' : 'Lihat';
     });
-
-    const data = await response.json();
-
-    if (response.ok) {
-      window.location.href = data.redirect_url; // Langsung masuk ke /dashboard
-    } else {
-      alert(data.message || 'Registrasi gagal.');
-    }
-  } catch (err) {
-    alert('Tidak dapat terhubung ke server Python.');
   }
-});
 
+  // tombol lihat dan tutup konfirmasi password
+  if (toggleConfirmBtn && confirmInput) {
+    toggleConfirmBtn.addEventListener('click', () => {
+      const isPassword = confirmInput.type === 'password';
+      confirmInput.type = isPassword ? 'text' : 'password';
+      toggleConfirmBtn.textContent = isPassword ? 'Tutup' : 'Lihat';
+    });
+  }
 
+  if (!registerForm) return;
 
+  registerForm.addEventListener('input', hideError);
+
+  // saat tombol daftar diklik
+  registerForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    hideError();
+
+    const nama = document.getElementById('nama').value.trim();
+    const email = document.getElementById('email').value.trim().toLowerCase();
+    const whatsapp = document.getElementById('whatsapp').value.trim();
+    const password = passwordInput ? passwordInput.value : '';
+    const confirmPassword = confirmInput ? confirmInput.value : '';
+    const agreeTermsEl = document.getElementById('agreeTerms');
+    const agreeTerms = agreeTermsEl ? agreeTermsEl.checked : false;
+
+    if (!nama || !email || !whatsapp || !password || !confirmPassword) {
+      showError('Semua kolom wajib diisi.');
+      return;
+    }
+
+    // pastikan kedua pw (password) sama persis
+    if (password !== confirmPassword) {
+      showError('Password dan Konfirmasi Password tidak sama.');
+      return;
+    }
+
+    if (!agreeTerms) {
+      showError('Kamu wajib menyetujui syarat & ketentuan.');
+      return;
+    }
+
+    if (UI) UI.setButtonLoading(submitBtn, true, 'Mendaftar...');
+
+    try {
+      const response = await fetch('/api/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nama,
+          email,
+          whatsapp,
+          password,
+          confirm_password: confirmPassword,
+          agree_terms: agreeTerms,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (response.ok) {
+        window.location.href = data.redirect_url; // Langsung masuk ke /dashboard
+        return;
+      }
+
+      showError(data.message || data.error || 'Registrasi gagal. Silakan coba lagi.');
+    } catch (err) {
+      showError('Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.');
+    } finally {
+      if (UI) UI.setButtonLoading(submitBtn, false);
+    }
+  });
+})();

@@ -14,6 +14,7 @@ from flask import (
     url_for
 )
 from pymongo import MongoClient, ReturnDocument 
+from pymongo.errors import DuplicateKeyError
 from werkzeug.security import check_password_hash, generate_password_hash
 from bson.objectid import ObjectId
 from bson.errors import InvalidId
@@ -210,6 +211,11 @@ def catat_log(aksi, target, alasan=""):
     })
 
 
+def render_error_page(kode, judul, pesan):
+    """Render halaman error HTML yang responsif (bukan untuk endpoint API)."""
+    return render_template("error.html", kode=kode, judul=judul, pesan=pesan), kode
+
+
 # Mulai API
 @app.route('/')
 def index():
@@ -225,21 +231,24 @@ def login_page():
 
 @app.route('/api/login', methods=['POST'])
 def login():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     identifier = (data.get('email') or "").strip().lower()
     password = data.get("password") or ""
     remember = bool(data.get("remember", False))
 
     if not identifier or not password:
-        return jsonify({"error": "Email/Username dan password harus diisi"}), 400
+        return jsonify({"message": "Email/Username dan password harus diisi."}), 400
 
-    # opsi login dengan username atau email
+    # opsi login dengan username atau email (username tidak case-sensitive)
     user = users_col.find_one({
-        "$or": [{"email": identifier}, {"username": identifier}]
+        "$or": [
+            {"email": identifier},
+            {"username": {"$regex": f"^{re.escape(identifier)}$", "$options": "i"}},
+        ]
     })
 
     if not user or not check_password_hash(user["password"], password):
-        return jsonify({"error": "Email/Username atau password salah"}), 401
+        return jsonify({"message": "Email/Username atau password salah."}), 401
 
     session.clear()
     session.permanent = remember
@@ -250,7 +259,7 @@ def login():
     tujuan = "/admin/dashboard" if user["role"] == "admin" else "/dashboard"
 
     return jsonify({
-        "message": "Login berhasil",
+        "message": "Login berhasil.",
         "nama": user["nama"],
         "role": user["role"],
         "redirect_url": tujuan
@@ -266,7 +275,7 @@ def register_page():
 
 @app.route("/api/register", methods=["POST"])
 def register():
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     nama = (data.get("nama") or "").strip()
     email = (data.get("email") or "").strip().lower()
     whatsapp = (data.get("whatsapp") or "").strip()
@@ -275,19 +284,19 @@ def register():
     agree_terms = bool(data.get("agree_terms", False))
 
     if not nama or not email or not whatsapp or not password:
-        return jsonify({"error": "Semua kolom data harus diisi"}), 400
+        return jsonify({"message": "Semua kolom data harus diisi."}), 400
 
     if len(password) < 4:
-        return jsonify({"error": "Password harus memiliki minimal 4 karakter"}), 400
+        return jsonify({"message": "Password harus memiliki minimal 4 karakter."}), 400
 
     if password != confirm_password:
-        return jsonify({"error" : "Konfirmasi password tidak sesuai"}), 400
+        return jsonify({"message": "Konfirmasi password tidak sesuai."}), 400
 
     if not agree_terms:
-        return jsonify({"error": "Wajib untuk menyetujui syarat dan ketentuan"}), 400
+        return jsonify({"message": "Wajib untuk menyetujui syarat dan ketentuan."}), 400
 
     if users_col.find_one({"email": email}):
-        return jsonify({"error": "Email sudah pernah terdaftar"}), 400
+        return jsonify({"message": "Email sudah pernah terdaftar."}), 409
 
     # buat username otomatis dari email
     base_username = email.split("@")[0]
@@ -306,7 +315,10 @@ def register():
         "role": "user",
         "created_at": datetime.now(timezone.utc)
     }
-    result = users_col.insert_one(user_baru)
+    try:
+        result = users_col.insert_one(user_baru)
+    except DuplicateKeyError:
+        return jsonify({"message": "Email atau username sudah pernah terdaftar."}), 409
 
     session.clear()
     session["user_id"] = str(result.inserted_id)
@@ -314,7 +326,8 @@ def register():
     session["role"] = "user"
 
     return jsonify({
-        "message": "Registrasi berhasil",
+        "success": True,
+        "message": "Registrasi berhasil.",
         "redirect_url": "/dashboard"
     }), 201
 
@@ -920,7 +933,11 @@ def detail_paket(package_id):
 
     doc = find_package_by_id(package_id)
     if not doc:
-        return "Paket wisata tidak ditemukan.", 404
+        return render_error_page(
+            404,
+            "Paket Tidak Ditemukan",
+            "Paket wisata yang kamu cari tidak tersedia atau sudah dihapus.",
+        )
 
     pkg = serialize_package_detail(doc)
     return render_template(
@@ -949,14 +966,22 @@ def booking_page(package_id):
     schedule_id = request.args.get("schedule_id", "")
     doc = find_package_by_id(package_id)
     if not doc:
-        return "Paket wisata tidak ditemukan.", 404
+        return render_error_page(
+            404,
+            "Paket Tidak Ditemukan",
+            "Paket wisata yang kamu cari tidak tersedia atau sudah dihapus.",
+        )
 
     pkg = serialize_package_detail(doc)
     selected_schedule = next(
         (s for s in pkg["schedules"] if s["id"] == schedule_id), None
     )
     if not selected_schedule:
-        return "Jadwal keberangkatan tidak ditemukan.", 400
+        return render_error_page(
+            400,
+            "Jadwal Tidak Ditemukan",
+            "Jadwal keberangkatan yang dipilih tidak tersedia. Silakan kembali dan pilih jadwal lain.",
+        )
 
     return render_template(
         "data_peserta.html",
@@ -1066,9 +1091,17 @@ def pembayaran_page(booking_code):
 
     booking = bookings_col.find_one({"booking_code": booking_code})
     if not booking:
-        return "Booking tidak ditemukan.", 404
+        return render_error_page(
+            404,
+            "Reservasi Tidak Ditemukan",
+            "Kode booking tersebut tidak terdaftar. Periksa kembali kode reservasi kamu.",
+        )
     if not booking_milik_user_atau_admin(booking):
-        return "Akses ditolak.", 403
+        return render_error_page(
+            403,
+            "Akses Ditolak",
+            "Kamu tidak memiliki izin untuk melihat atau membayar reservasi ini.",
+        )
 
     booking_data = serialize_booking(booking)
 
@@ -1235,6 +1268,69 @@ def api_cancel_booking(booking_code):
         "message": "Reservasi berhasil dibatalkan dan kursi dikembalikan.",
         "status": "batal",
     }), 200
+
+
+# ============================================================
+# ERROR HANDLERS — JSON untuk /api/*, halaman responsif untuk UI
+# ============================================================
+def _api_request():
+    return request.path.startswith("/api/")
+
+
+@app.errorhandler(400)
+def handle_bad_request(error):
+    if _api_request():
+        return jsonify({"message": "Permintaan tidak valid."}), 400
+    return render_error_page(
+        400,
+        "Permintaan Tidak Valid",
+        "Permintaan yang dikirim tidak valid atau datanya belum lengkap.",
+    )
+
+
+@app.errorhandler(403)
+def handle_forbidden(error):
+    if _api_request():
+        return jsonify({"message": "Akses ditolak."}), 403
+    return render_error_page(
+        403,
+        "Akses Ditolak",
+        "Kamu tidak memiliki izin untuk membuka halaman ini.",
+    )
+
+
+@app.errorhandler(404)
+def handle_not_found(error):
+    if _api_request():
+        return jsonify({"message": "Endpoint atau data tidak ditemukan."}), 404
+    return render_error_page(
+        404,
+        "Halaman Tidak Ditemukan",
+        "Halaman yang kamu cari tidak tersedia atau alamatnya sudah berubah.",
+    )
+
+
+@app.errorhandler(405)
+def handle_method_not_allowed(error):
+    if _api_request():
+        return jsonify({"message": "Metode HTTP tidak diizinkan untuk endpoint ini."}), 405
+    return render_error_page(
+        405,
+        "Metode Tidak Diizinkan",
+        "Halaman ini tidak dapat diakses dengan cara tersebut.",
+    )
+
+
+@app.errorhandler(500)
+def handle_server_error(error):
+    if _api_request():
+        return jsonify({"message": "Terjadi kesalahan pada server."}), 500
+    return render_error_page(
+        500,
+        "Terjadi Kesalahan Server",
+        "Maaf, terjadi kendala saat memproses permintaanmu. Silakan coba lagi beberapa saat lagi.",
+    )
+
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)

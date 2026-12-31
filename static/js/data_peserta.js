@@ -12,6 +12,7 @@
   const summaryTotal = document.getElementById('summaryTotal');
   const bookingError = document.getElementById('bookingError');
   const submitBtn = document.getElementById('submitBtn');
+  const UI = window.GasUI;
 
   const packageId = form.dataset.packageId || '';
   const scheduleId = form.dataset.scheduleId || '';
@@ -59,7 +60,7 @@
           <input type="email" data-field="email" placeholder="nama@email.com" required>
         </label>
         <label class="field">Nomor Telepon / WhatsApp
-          <input type="tel" data-field="telepon" placeholder="0812-xxxx-xxxx" inputmode="numeric" autocomplete="tel" pattern="[0-9]{9,15} required>
+          <input type="tel" data-field="telepon" placeholder="0812-xxxx-xxxx" inputmode="numeric" autocomplete="tel" pattern="[0-9]{9,15}" required>
         </label>
       </div>`;
 
@@ -150,6 +151,8 @@
     return '';
   }
 
+  form.addEventListener('input', hideError);
+
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     hideError();
@@ -161,7 +164,7 @@
       return;
     }
 
-    submitBtn.disabled = true;
+    if (UI) UI.setButtonLoading(submitBtn, true, 'Memproses reservasi...');
 
     try {
       const response = await fetch('/api/bookings', {
@@ -190,7 +193,7 @@
     } catch (error) {
       showError('Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.');
     } finally {
-      submitBtn.disabled = false;
+      if (UI) UI.setButtonLoading(submitBtn, false);
     }
   });
 

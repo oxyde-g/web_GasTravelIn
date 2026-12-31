@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Data Peserta - GasTravelIn </title>
     <link rel="stylesheet" href="../static/css/data_peserta.css">
+    <link rel="stylesheet" href="../static/css/ui_states.css">
 </head>
 <body>
     <header class="navbar">
@@ -90,7 +91,7 @@
           <strong class="tabular total-value" id="summaryTotal">Rp {{ "{:,.0f}".format(pkg.price)|replace(',', '.') }}</strong>
         </div>
 
-        <p id="bookingError" class="form-error" hidden></p>
+        <p id="bookingError" class="form-error" role="alert" aria-live="assertive" hidden></p>
         <button type="submit" id="submitBtn" class="btn-primary">Lanjut ke Pembayaran →</button>
       </aside>
     </form>
@@ -102,6 +103,7 @@
       <span>Data Peserta Pemesanan</span>
     </div>
   </footer>
+  <script src="../static/js/ui_states.js"></script>
   <script src="../static/js/data_peserta.js"></script>
     
 </body>

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Detail Paket - GasTravelIn</title>
     <link rel="stylesheet" href="../static/css/detailpaket.css">
+    <link rel="stylesheet" href="../static/css/ui_states.css">
 </head>
 <body>
   <header class="navbar">
@@ -128,7 +129,7 @@
         </div>
 
         <button type="button" id="bookBtn" class="btn-primary">Pesan Sekarang</button>
-        <p id="bookingFeedback" class="feedback" hidden></p>
+        <p id="bookingFeedback" class="feedback" role="alert" aria-live="assertive" hidden></p>
       </aside>
     </div>
   </main>
@@ -140,6 +141,7 @@
     </div>
   </footer>
 
+  <script src="../static/js/ui_states.js"></script>
   <script src="../static/js/detailpaket.js"></script>
 </body>
 </html>
