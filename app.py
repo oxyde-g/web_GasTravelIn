@@ -31,73 +31,9 @@ packages_col = db["packages"]
 bookings_col = db["bookings"]
 audit_col = db["audit_logs"]
 
-# Koordinat fallback untuk destinasi seed, dipakai fitur peta Leaflet/OpenStreetMap.
-DESTINATION_COORDINATES = [
-    (("labuan bajo", "komodo"), -8.4964, 119.8877),
-    (("raja ampat", "waisai"), -0.4333, 130.8167),
-    (("nusa penida", "klungkung"), -8.7278, 115.5444),
-    (("bromo", "malang"), -7.9425, 112.9530),
-    (("yogyakarta", "jogja", "borobudur"), -7.7956, 110.3695),
-    (("derawan", "berau", "kakaban"), 2.2795, 118.2427),
-    (("dieng", "wonosobo"), -7.2058, 109.9026),
-    (("belitung", "tanjung pandan"), -2.7456, 107.6342),
-]
-
-
-def resolve_package_coordinates(doc):
-    """Ambil koordinat paket dari field coordinates atau fallback destinasi umum."""
-    raw = doc.get("coordinates")
-    try:
-        if isinstance(raw, dict):
-            lat = float(raw.get("lat"))
-            lng = float(raw.get("lng", raw.get("lon")))
-            if -90 <= lat <= 90 and -180 <= lng <= 180:
-                return {"lat": lat, "lng": lng}
-        elif isinstance(raw, (list, tuple)) and len(raw) >= 2:
-            lat = float(raw[0])
-            lng = float(raw[1])
-            if -90 <= lat <= 90 and -180 <= lng <= 180:
-                return {"lat": lat, "lng": lng}
-    except (TypeError, ValueError):
-        pass
-
-    teks = " ".join(str(doc.get(k, "")) for k in ("title", "location", "dest_keywords")).lower()
-    for keywords, lat, lng in DESTINATION_COORDINATES:
-        if any(keyword in teks for keyword in keywords):
-            return {"lat": lat, "lng": lng}
-    return None
-
-
-def hitung_sisa_kursi(doc):
-    """Total sisa kursi & kapasitas dari semua jadwal aktif paket."""
-    schedules = doc.get("schedules") or []
-    if schedules:
-        total_left = 0
-        total_capacity = 0
-        for sch in schedules:
-            try:
-                left = max(0, int(sch.get("seats_left", 0) or 0))
-            except (TypeError, ValueError):
-                left = 0
-            try:
-                capacity = int(sch.get("seats_total", left) or 0)
-            except (TypeError, ValueError):
-                capacity = left
-            total_left += left
-            total_capacity += max(capacity, left)
-        return total_left, total_capacity
-
-    try:
-        fallback = max(0, int(doc.get("seats", 0) or 0))
-    except (TypeError, ValueError):
-        fallback = 0
-    return fallback, fallback
-
-
 # helper
 def serialize_package(doc):
     location = doc.get("location", "")
-    seats_left, seats_total = hitung_sisa_kursi(doc)
     return {
         "id": str(doc["_id"]),
         "title": doc.get("title", ""),
@@ -106,8 +42,6 @@ def serialize_package(doc):
         "month": doc.get("month", ""),
         "price": doc.get("price", 0),
         "seats": doc.get("seats", 0),
-        "seats_left": seats_left,
-        "seats_total": seats_total,
         "image": doc.get("image", "bromo.jpg"),
         "dest_keywords": doc.get("dest_keywords", location.lower()),
         "description": doc.get("description", ""),
@@ -137,7 +71,6 @@ def serialize_package_detail(doc):
         "description": doc.get("description", ""),
         "highlights": doc.get("highlights", []),
         "itinerary": doc.get("itinerary", []),
-        "coordinates": resolve_package_coordinates(doc),
         "schedules": doc.get("schedules", [
             {
                 "id": "default",
@@ -345,17 +278,13 @@ def register():
     data = request.get_json(silent=True) or {}
     nama = (data.get("nama") or "").strip()
     email = (data.get("email") or "").strip().lower()
-    whatsapp_raw = (data.get("whatsapp") or "").strip()
-    whatsapp = re.sub(r"[\s\-().]", "", whatsapp_raw)
+    whatsapp = (data.get("whatsapp") or "").strip()
     password = data.get("password") or ""
     confirm_password = data.get("confirm_password") or ""
     agree_terms = bool(data.get("agree_terms", False))
 
     if not nama or not email or not whatsapp or not password:
         return jsonify({"message": "Semua kolom data harus diisi."}), 400
-
-    if not re.fullmatch(r"[0-9]{9,15}", whatsapp):
-        return jsonify({"message": "Nomor WhatsApp hanya boleh berisi angka (9-15 digit)."}), 400
 
     if len(password) < 4:
         return jsonify({"message": "Password harus memiliki minimal 4 karakter."}), 400
@@ -655,9 +584,6 @@ def api_delete_package(package_id):
     return jsonify({"message": "Paket wisata berhasil dihapus."}), 200
 
 
-# ============================================================
-# API ADMIN — STATISTIK & BOOKING
-# ============================================================
 @app.route("/api/admin/stats", methods=["GET"])
 @admin_api_required
 def api_admin_stats():
@@ -1078,13 +1004,11 @@ def api_create_booking():
             return jsonify({"error": f"Data peserta ke-{i+1} tidak valid"}), 400
         nama = str(p.get("nama", "")).strip()
         email = str(p.get("email", "")).strip().lower()
-        telepon = re.sub(r"[\s\-().]", "", str(p.get("telepon", "")).strip())
+        telepon = str(p.get("telepon", "")).strip()
         if not nama or not email or not telepon:
             return jsonify({"error": f"Data peserta ke-{i+1} tidak lengkap"}), 400
         if "@" not in email:
             return jsonify({"error": f"Email peserta ke-{i+1} tidak valid"}), 400
-        if not re.fullmatch(r"[0-9]{9,15}", telepon):
-            return jsonify({"error": f"Nomor telepon peserta ke-{i+1} harus berupa angka 9-15 digit"}), 400
         cleaned.append({"nama": nama, "email": email, "telepon": telepon})
 
     doc = find_package_by_id(package_id)
