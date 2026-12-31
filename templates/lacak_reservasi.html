@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Lacak Reservasi - GasTravelIn</title>
     <link rel="stylesheet" href="../static/css/lacak_reservasi.css">
+    <link rel="stylesheet" href="../static/css/ui_states.css">
 </head>
 <body>
 
@@ -47,7 +48,7 @@
     </form>
 
     {% if error %}
-        <p class="form-error">{{ error }}</p>
+        <p class="form-error" role="alert" aria-live="assertive">{{ error }}</p>
     {% endif %}
 
     <section class="history-list">
@@ -142,6 +143,7 @@
 
 </main>
 
+<script src="../static/js/ui_states.js"></script>
 <script src="../static/js/lacak_reservasi.js"></script>
 
 </body>

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pembayaran - GasTravelIn</title>
     <link rel="stylesheet" href="../static/css/pembayaran.css">
+    <link rel="stylesheet" href="../static/css/ui_states.css">
 </head>
 <body>
     <header class="navbar">
@@ -97,7 +98,7 @@
           </button>
         </div>
 
-        <p id="paymentError" class="form-error" hidden></p>
+        <p id="paymentError" class="form-error" role="alert" aria-live="assertive" hidden></p>
         <p class="sub">Ini simulasi pembayaran — tidak ada uang sungguhan yang ditransfer.</p>
       </section>
 
@@ -182,6 +183,7 @@
     </div>
   </footer>
 
+  <script src="../static/js/ui_states.js"></script>
   <script src="../static/js/pembayaran.js"></script>
     
 </body>

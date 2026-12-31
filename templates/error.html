@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ kode }} - {{ judul }} | GasTravelIn</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ui_states.css') }}">
+</head>
+<body>
+  <main class="error-page">
+    <section class="error-card" role="alert">
+      <span class="error-code">{{ kode }}</span>
+      <h1 class="error-title">{{ judul }}</h1>
+      <p class="error-message">{{ pesan }}</p>
+      <div class="error-actions">
+        {% if session.get('role') == 'admin' %}
+          <a class="error-btn error-btn-primary" href="{{ url_for('admin_dashboard') }}">Kembali ke Admin Panel</a>
+        {% elif session.get('role') == 'user' %}
+          <a class="error-btn error-btn-primary" href="{{ url_for('user_dashboard') }}">Kembali ke Beranda</a>
+        {% else %}
+          <a class="error-btn error-btn-primary" href="{{ url_for('login_page') }}">Ke Halaman Login</a>
+        {% endif %}
+        <a class="error-btn" href="{{ url_for('index') }}">Halaman Awal</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

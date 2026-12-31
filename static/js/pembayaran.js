@@ -2,6 +2,7 @@
   const root = document.getElementById('paymentRoot');
   if (!root) return;
 
+  const UI = window.GasUI;
   const bookingCode = root.dataset.bookingCode;
   const deadline = root.dataset.deadline;
   const countdownEl = document.getElementById('countdown');
@@ -17,7 +18,8 @@
       setTimeout(tick, 1000);
     }
     tick();
-    }
+  }
+
   const totalPrice = Number(root.dataset.totalPrice) || 0;
   const amountPaid = Number(root.dataset.amountPaid) || 0;
   const remaining = Math.max(0, totalPrice - amountPaid);
@@ -31,6 +33,8 @@
   const errorEl = document.getElementById('paymentError');
   const actionButtons = [payFullBtn, payDpBtn, cancelBtn].filter(Boolean);
 
+  let loadingSnapshot = null;
+
   function formatRp(num) {
     return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
   }
@@ -41,11 +45,25 @@
     errorEl.hidden = false;
   }
 
-  function setLoading(isLoading) {
-    actionButtons.forEach((btn) => {
-      if (isLoading) btn.dataset.wasDisabled = btn.disabled ? '1' : '';
-      btn.disabled = isLoading || btn.dataset.wasDisabled === '1';
-    });
+  function hideError() {
+    if (!errorEl) return;
+    errorEl.textContent = '';
+    errorEl.hidden = true;
+  }
+
+  function setLoading(isLoading, activeBtn, label) {
+    if (isLoading) {
+      loadingSnapshot = actionButtons.map((btn) => ({ btn, disabled: btn.disabled }));
+      if (UI && activeBtn) UI.setButtonLoading(activeBtn, true, label || 'Memproses...');
+      actionButtons.forEach((btn) => { btn.disabled = true; });
+      return;
+    }
+
+    if (UI && activeBtn) UI.setButtonLoading(activeBtn, false);
+    if (loadingSnapshot) {
+      loadingSnapshot.forEach(({ btn, disabled }) => { btn.disabled = disabled; });
+      loadingSnapshot = null;
+    }
   }
 
   radios.forEach((radio) => {
@@ -53,31 +71,37 @@
       payOptions.forEach((opt) => opt.classList.remove('selected'));
       const label = radio.closest('.pay-option');
       if (label) label.classList.add('selected');
-      if (errorEl) errorEl.hidden = true;
+      hideError();
     });
   });
 
   async function postJson(url, body) {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch (networkError) {
+      throw new Error('Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.');
+    }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.message || 'Permintaan gagal.');
+    if (!res.ok) throw new Error(data.message || data.error || 'Permintaan gagal.');
     return data;
   }
 
   async function pay(type) {
     if (!bookingCode) return;
-    if (errorEl) errorEl.hidden = true;
-    setLoading(true);
+    hideError();
+    const activeBtn = type === 'dp' ? payDpBtn : payFullBtn;
+    setLoading(true, activeBtn, type === 'dp' ? 'Memproses DP...' : 'Memproses pembayaran...');
     try {
       await postJson('/api/bookings/' + encodeURIComponent(bookingCode) + '/pay', { type });
       window.location.reload();
     } catch (err) {
-      showError(err.message);
-      setLoading(false);
+      showError(err.message || 'Pembayaran gagal. Silakan coba lagi.');
+      setLoading(false, activeBtn);
     }
   }
 
@@ -98,14 +122,14 @@
     cancelBtn.addEventListener('click', async () => {
       if (!bookingCode) return;
       if (!confirm('Batalkan reservasi ' + bookingCode + '?')) return;
-      if (errorEl) errorEl.hidden = true;
-      setLoading(true);
+      hideError();
+      setLoading(true, cancelBtn, 'Membatalkan...');
       try {
         await postJson('/api/bookings/' + encodeURIComponent(bookingCode) + '/cancel');
         window.location.reload();
       } catch (err) {
-        showError(err.message);
-        setLoading(false);
+        showError(err.message || 'Pembatalan gagal. Silakan coba lagi.');
+        setLoading(false, cancelBtn);
       }
     });
   }
